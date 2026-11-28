@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"time"
 
 	"github.com/vanvanni/plonkr/plugin"
 	"github.com/vanvanni/plonkr/posix"
@@ -25,6 +24,7 @@ type Executor struct {
 	DryRun        bool
 	ApprovePlugin func(context.Context, plugin.Approval) error
 	SSH           runner.SSH
+	connected     bool // Explicit ssh_connect has succeeded for this executor.
 	Plan          *profile.Plan
 	Keys          map[string][]byte
 	// StateDir overrides DefaultStateDir, where task lock state is recorded.
@@ -35,7 +35,7 @@ type Executor struct {
 }
 
 // Execute dispatches one non-log step to SSH transport.
-func (e Executor) Execute(ctx context.Context, step profile.Step, stdout, stderr io.Writer) error {
+func (e *Executor) Execute(ctx context.Context, step profile.Step, stdout, stderr io.Writer) error {
 	if e.Plan != nil && len(e.Plan.PluginSessions) > 0 && step.Op != profile.OpPlugin {
 		out, errOut := secret.NewWriter(stdout, e.Plan.Secrets), secret.NewWriter(stderr, e.Plan.Secrets)
 		err := e.execute(ctx, step, out, errOut)
@@ -48,20 +48,23 @@ func (e Executor) Execute(ctx context.Context, step profile.Step, stdout, stderr
 	return e.execute(ctx, step, stdout, stderr)
 }
 
-func (e Executor) execute(ctx context.Context, step profile.Step, stdout, stderr io.Writer) error {
+func (e *Executor) execute(ctx context.Context, step profile.Step, stdout, stderr io.Writer) error {
 	if e.Plan == nil {
 		return errors.New("provision: execution plan is nil")
+	}
+	if step.Op != profile.OpSSHConnect && step.Op != profile.OpPlugin && step.Op != profile.OpWait {
+		if err := e.requireSSH(); err != nil {
+			return err
+		}
 	}
 
 	switch step.Op {
 	case profile.OpPlugin:
 		return e.executePlugin(ctx, step, stdout)
-	case profile.OpWait, profile.OpWaitSSH, profile.OpWaitUntil:
-		return executeWait(ctx, step, stdout, realWaitClock{}, func(ctx context.Context, command string, remaining time.Duration, out, errOut io.Writer) error {
-			ssh := e.SSH
-			ssh.ConnectTimeout = min(10*time.Second, remaining)
-			return ssh.ExecuteInput(ctx, command, nil, out, errOut)
-		})
+	case profile.OpSSHConnect:
+		return e.connectSSH(ctx, step, stdout)
+	case profile.OpWait:
+		return executeWait(ctx, step, stdout, realWaitClock{}, nil)
 	case profile.OpShell:
 		return e.SSH.Execute(ctx, step.Text, stdout, stderr)
 	case profile.OpGroup:

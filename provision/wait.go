@@ -76,10 +76,7 @@ func executeWait(
 	if !validInterval || step.Interval%time.Second != 0 {
 		return fmt.Errorf("invalid wait interval")
 	}
-	command, label := step.Command, "condition satisfied"
-	if step.Op == profile.OpWaitSSH {
-		command, label = "true", "reachable"
-	}
+	command, label := "true", "reachable"
 	deadline := start.Add(step.Duration)
 	lastReason, attempts := "", 0
 	for {

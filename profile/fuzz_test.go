@@ -20,6 +20,9 @@ func seedProfiles(f *testing.F) {
 		"tasks {}",
 		"# comment only\n",
 		oneTask("A"),
+		taskSource("Connect", "order = 0\nssh_connect {\n host = \"web\"\n user = \"ubuntu\"\n timeout = \"1s\"\n}"),
+		"configuration { users = [{name = \"app\"}] }\n" +
+			taskSource("Connect", "order = 0\nssh_connect { host = \"web\" }"),
 		"configuration {\n groups = [{name = \"app\", gid = 100}]\n users = [{name = \"app\", groups = [\"app\"]}]\n timezone = \"UTC\"\n}\n",
 		"repository \"r\" {\n url = \"git@example.com:a/b.git\"\n path = \"/srv/r\"\n user = \"app\"\n key = \"/k/id\"\n ref = \"main\"\n}\n" +
 			taskSource("Clone", "order = 0\nsetup = [repo(\"r\")]"),
@@ -136,9 +139,19 @@ func checkStepInvariants(t *testing.T, plan *Plan, step Step) {
 		}
 	}
 	switch step.Op {
-	case OpWait, OpWaitSSH, OpWaitUntil:
+	case OpWait, OpSSHConnect:
 		if step.Duration < time.Second || step.Duration > time.Hour || step.Duration%time.Second != 0 {
 			t.Fatalf("invalid wait duration %s", step.Duration)
+		}
+		if step.Op == OpSSHConnect {
+			if step.Connection == nil || step.Phase != PhaseSetup || step.Interval <= 0 || step.Interval > step.Duration {
+				t.Fatalf("invalid SSH connection: %+v", step)
+			}
+			if step.Connection.Source == "" {
+				if _, err := SSHDestination(step.Connection.Host, step.Connection.User); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 	case OpShell:
 		if step.Phase != PhaseScript || strings.TrimSpace(step.Text) == "" || strings.ContainsRune(step.Text, 0) {

@@ -83,9 +83,10 @@ The 19 guest scenario groups cover:
 
 - Nested profile names: real SSH execution, root-based includes, shared includes merged once, explicit path/base behavior, cross-folder cycles and escaping symlinks.
 
-- Waiting: recovery after sshd stops and restarts, command readiness retries,
-  timeout diagnostics, dry runs, bypass, noninteractive probes with `--tty`,
-  and summaries in the journal.
+- Waiting and runtime SSH: recovery after sshd restarts, runtime target selection,
+  automatic configuration after connection, locks on the selected target, bypass
+  rejection, timeout diagnostics, dry runs, noninteractive probes with `--tty`,
+  journal summaries and rejection of removed wait functions.
 
 - All shipped example profiles: validation, preview and execution (external
   placeholders are replaced in the application example). Adding another example

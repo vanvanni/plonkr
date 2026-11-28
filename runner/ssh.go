@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
-	"regexp"
 	"strings"
 	"time"
+
+	"github.com/vanvanni/plonkr/profile"
 )
 
 // SSH delegates configuration, authentication, and host-key verification to OpenSSH.
@@ -19,14 +20,9 @@ type SSH struct {
 	ConnectTimeout time.Duration // Bounds connection establishment for readiness probes.
 }
 
-var hostPattern = regexp.MustCompile(`^[a-zA-Z0-9_\[][a-zA-Z0-9_.@:%+\[\]-]*$`)
-
 // ValidateHost rejects empty hosts, leading dashes, whitespace, and shell metacharacters.
 func ValidateHost(host string) error {
-	if !hostPattern.MatchString(host) {
-		return fmt.Errorf("invalid SSH destination %q: use an SSH alias, hostname or user@host", host)
-	}
-	return nil
+	return profile.ValidateSSHHost(host)
 }
 
 // Execute runs command on the remote host using sh -ec.
@@ -71,7 +67,7 @@ func (s SSH) execute(ctx context.Context, command string, input io.Reader, stdou
 	if s.ConnectTimeout > 0 {
 		// Probes must not spend the normal drain grace after their deadline,
 		// even if a ProxyCommand descendant keeps an output pipe open.
-		cmd.WaitDelay = time.Millisecond
+		cmd.WaitDelay = 50 * time.Millisecond
 	}
 	cmd.Stdin = input
 	cmd.Stdout = stdout

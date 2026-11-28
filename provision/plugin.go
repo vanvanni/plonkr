@@ -16,14 +16,15 @@ import (
 type pluginOutput struct{ bytes.Buffer }
 
 // Preview permits plugin reads, with an unavailable SSH target and no mutations.
-func (e Executor) Preview(ctx context.Context, s profile.Step, out, errOut io.Writer) error {
+func (e *Executor) Preview(ctx context.Context, s profile.Step, out, errOut io.Writer) error {
 	if s.Op != profile.OpPlugin {
 		return errors.New("preview accepts plugin steps only")
 	}
-	e.DryRun = true
-	return e.Execute(ctx, s, out, errOut)
+	preview := *e
+	preview.DryRun = true
+	return preview.Execute(ctx, s, out, errOut)
 }
-func (e Executor) StepReason(s profile.Step) string {
+func (e *Executor) StepReason(s profile.Step) string {
 	if s.Op == profile.OpPlugin {
 		return e.Plan.PluginSessions[s.Plugin].Reason()
 	}
@@ -36,7 +37,7 @@ func (w *pluginOutput) Write(p []byte) (int, error) {
 	}
 	return w.Buffer.Write(p)
 }
-func (e Executor) executePlugin(ctx context.Context, s profile.Step, out io.Writer) error {
+func (e *Executor) executePlugin(ctx context.Context, s profile.Step, out io.Writer) error {
 	session := e.Plan.PluginSessions[s.Plugin]
 	d, ok := e.Plan.Definitions[s.Plugin][s.Resource]
 	if session == nil || !ok {
@@ -45,7 +46,7 @@ func (e Executor) executePlugin(ctx context.Context, s profile.Step, out io.Writ
 	var buffer pluginOutput
 	defer func() { clear(buffer.Bytes()) }()
 	var target plugin.Target = pluginTarget{e: e, out: &buffer}
-	if e.DryRun || e.SSH.Host == "" {
+	if e.DryRun || e.requireSSH() != nil {
 		target = unavailableTarget{}
 	}
 	approve := func(ctx context.Context, a plugin.Approval) error {
@@ -78,7 +79,7 @@ func (e Executor) executePlugin(ctx context.Context, s profile.Step, out io.Writ
 }
 
 type pluginTarget struct {
-	e   Executor
+	e   *Executor
 	out io.Writer
 }
 
@@ -100,8 +101,8 @@ func (t pluginTarget) Output(ctx context.Context, script string, limit int) ([]b
 type unavailableTarget struct{}
 
 func (unavailableTarget) Run(context.Context, string, io.Reader) error {
-	return errors.New("plugin target SSH unavailable: provide HOST; dry-run never uses SSH")
+	return errors.New("plugin target SSH unavailable: provide HOST or complete ssh_connect; dry-run never uses SSH")
 }
 func (unavailableTarget) Output(context.Context, string, int) ([]byte, error) {
-	return nil, errors.New("plugin target SSH unavailable: provide HOST; dry-run never uses SSH")
+	return nil, errors.New("plugin target SSH unavailable: provide HOST or complete ssh_connect; dry-run never uses SSH")
 }

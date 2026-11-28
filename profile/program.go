@@ -422,6 +422,8 @@ func checkBlockStructure(block *hclsyntax.Block) error {
 		schema = taskSchema
 	case "lock":
 		schema = lockSchema
+	case "ssh_connect":
+		schema = sshConnectSchema
 	default:
 		return fmt.Errorf("%s: unsupported block %q", block.DefRange(), block.Type)
 	}
@@ -470,6 +472,10 @@ func (p *Program) Bind(supplied map[string]cty.Value) (*Plan, error) {
 		return nil, err
 	}
 	if err = p.bindPlugins(plan, l.bindings); err != nil {
+		return nil, err
+	}
+	if err = plan.arrangeConnection(); err != nil {
+		plan.ClosePlugins()
 		return nil, err
 	}
 	return plan, nil
