@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
@@ -226,8 +227,18 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 	for ti := range plan.Tasks {
 		for si := range plan.Tasks[ti].Steps {
 			step := &plan.Tasks[ti].Steps[si]
-			if step.Op != OpPlugin {
+			if step.Op != OpPlugin && !(step.Op == OpSSHConnect && step.Connection.Source != "") {
 				continue
+			}
+			if step.Op == OpSSHConnect {
+				step.Plugin, step.Resource, _ = strings.Cut(step.Connection.Source, ".")
+				entry, ok := p.definitions[step.Plugin][step.Resource]
+				if !ok || !entry.action.SSH {
+					return fmt.Errorf("SSH source %q must name a definition that supports SSH discovery", step.Connection.Source)
+				}
+				if entry.absent {
+					return fmt.Errorf("SSH source %q is marked absent", step.Connection.Source)
+				}
 			}
 			entry, ok := p.definitions[step.Plugin][step.Resource]
 			if !ok {
@@ -239,7 +250,9 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 			if plan.Definitions[step.Plugin] == nil {
 				plan.Definitions[step.Plugin] = map[string]Definition{}
 			}
-			step.Text = step.Plugin + " " + step.Resource + " (" + entry.action.Name + ")"
+			if step.Op == OpPlugin {
+				step.Text = step.Plugin + " " + step.Resource + " (" + entry.action.Name + ")"
+			}
 			if _, ok := plan.Definitions[step.Plugin][step.Resource]; ok {
 				continue
 			}
@@ -298,14 +311,12 @@ func (p *Plan) CloseConnections() error {
 
 // NeedsTarget includes disabled work: adding flags later must not change grammar.
 func (p *Plan) NeedsTarget() bool {
+	if p.HasSSHConnect() {
+		return false
+	}
 	for _, t := range p.Tasks {
-		if !t.Lock.IsZero() {
+		if taskNeedsSSH(t) {
 			return true
-		}
-		for _, s := range t.Steps {
-			if s.Op != OpPlugin && s.Op != OpLog && s.Op != OpWait {
-				return true
-			}
 		}
 	}
 	return false

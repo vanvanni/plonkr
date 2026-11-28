@@ -42,7 +42,7 @@ var profileSchema = hcl.BodySchema{
 
 var taskSchema = hcl.BodySchema{
 	Attributes: []hcl.AttributeSchema{{Name: "order"}, {Name: "bypass"}, {Name: "setup"}, {Name: "script"}},
-	Blocks:     []hcl.BlockHeaderSchema{{Type: "lock"}},
+	Blocks:     []hcl.BlockHeaderSchema{{Type: "lock"}, {Type: "ssh_connect"}},
 }
 
 // Parse compiles a profile from source. File references resolve relative to filename.
@@ -280,13 +280,29 @@ func (l *profileLoader) compileTask(block *hcl.Block, plan *Plan, limit int) (Ta
 	if fields.err != nil {
 		return Task{}, fields.err
 	}
-	if len(content.Blocks) > 1 {
-		return Task{}, fmt.Errorf("%s: duplicate lock block", content.Blocks[1].DefRange)
-	}
-	if len(content.Blocks) == 1 {
-		if task.Lock, err = decodeLock(content.Blocks[0]); err != nil {
-			return Task{}, fmt.Errorf("%s: lock: %w", content.Blocks[0].DefRange, err)
+	seenBlocks := map[string]bool{}
+	for _, child := range content.Blocks {
+		if seenBlocks[child.Type] {
+			return Task{}, fmt.Errorf("%s: duplicate %s block", child.DefRange, child.Type)
 		}
+		seenBlocks[child.Type] = true
+		switch child.Type {
+		case "lock":
+			task.Lock, err = decodeLock(child)
+		case "ssh_connect":
+			var step Step
+			step, err = decodeSSHConnect(child)
+			task.Steps = append(task.Steps, step)
+		}
+		if err != nil {
+			return Task{}, fmt.Errorf("%s: %s: %w", child.DefRange, child.Type, err)
+		}
+	}
+	if seenBlocks["ssh_connect"] {
+		if attrs["setup"] != nil || attrs["script"] != nil || seenBlocks["lock"] {
+			return Task{}, fmt.Errorf("ssh_connect must be in its own task without setup, script or lock")
+		}
+		return task, nil
 	}
 	if attribute := attrs["setup"]; attribute != nil {
 		value, diagnostics := attribute.Expr.Value(l.program.phase(PhaseSetup))

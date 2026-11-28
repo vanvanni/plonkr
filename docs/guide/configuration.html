@@ -39,7 +39,7 @@
 <main class="article" id="main"><p class="kicker">docs / beta — no stable release yet</p><h1 id="overview">Configuration and tasks</h1>
 <p class="lead">Describe the machine's accounts separately from its ordered setup work.</p><p>A profile has a <code>configuration</code> block for accounts and the timezone, and a <code>tasks</code> block for ordered work. Every key is listed in the <a href="reference.html">profile reference</a>.</p>
 <h2 id="creation">Automatic and explicit creation</h2>
-<p>Users and groups declared in <code>configuration</code> are created automatically unless they set <code>create = false</code>. The same rule applies to both. Automatic resources and the timezone form a first task called <strong>Configuration</strong>, which runs groups, then users, then the timezone, before your own tasks.</p>
+<p>Users and groups declared in <code>configuration</code> are created automatically unless they set <code>create = false</code>. The same rule applies to both. Automatic resources and the timezone form a first task called <strong>Configuration</strong>, which runs groups, then users, then the timezone, before your own tasks. With an explicit <a href="reference.html#waiting"><code>ssh_connect</code></a> task, Configuration runs immediately after connection instead.</p>
 <p><code>create = false</code> means “do not create automatically”. A task can still create that resource at a chosen point with <code>group("NAME")</code> or <code>user("NAME")</code>. A user created automatically cannot list a group declared with <code>create = false</code> in its <code>groups</code>, because that group may not exist yet.</p>
 <p>Runs can be repeated. An existing group is accepted, as long as its GID matches a declared <code>gid</code>. An existing user is accepted when its home directory and shell match the declared values; otherwise the step fails rather than changing the account. Supplementary groups and public keys are added on every run. Plonkr never modifies a UID 0 account.</p>
 <h2 id="users">Users and groups</h2>
@@ -57,7 +57,7 @@
 }</code></pre>
 <p>Here <code>app</code> is created automatically by the Configuration task. The <code>reports</code> group and <code>reporter</code> user wait for an explicit setup operation. Public keys grant login access to the target; repository deploy keys serve a different purpose.</p>
 <h2 id="tasks">Named tasks and phases</h2>
-<p>Tasks are named and carry a unique numeric <code>order</code>. A task can contain managed <code>setup</code> operations, <code>script</code> shell commands, or both. Within a task, all setup steps run before all script steps, wherever the keys appear.</p>
+<p>Tasks are named and carry a unique numeric <code>order</code>. A task can contain managed <code>setup</code> operations, <code>script</code> shell commands, or both. A dedicated <code>ssh_connect</code> task may instead select the target during execution. Within a task, all setup steps run before all script steps, wherever the keys appear.</p>
 <pre><code class="language-hcl">tasks {
   task "Prepare reports account" {
     order  = 10
@@ -65,7 +65,7 @@
     script = ["echo reports-account-ready"]
   }
 }</code></pre>
-<p>The phase boundary is enforced when the profile loads: <code>group()</code>, <code>user()</code>, <code>repo()</code> and <code>unit()</code> belong in <code>setup</code>, and shell strings and <code>run()</code> snippet calls belong in <code>script</code>. <code>flag()</code>, <code>log()</code> and the waiting functions work in both. Each shell string runs in its own remote shell, so a <code>cd</code> does not carry over to the next one.</p>
+<p>The phase boundary is enforced when the profile loads: <code>group()</code>, <code>user()</code>, <code>repo()</code> and <code>unit()</code> belong in <code>setup</code>, and shell strings and <code>run()</code> snippet calls belong in <code>script</code>. <code>flag()</code>, <code>log()</code> and <code>wait()</code> work in both. Each shell string runs in its own remote shell, so a <code>cd</code> does not carry over to the next one.</p>
 <p>A task can also be skipped: set <code>bypass = true</code>, pass <code>--bypass "NAME"</code> for one run, or add a <a href="reference.html#lock">lock</a> so it is bypassed once the target already matches.</p>
 <h2 id="ordering">Ordering</h2>
 <p>A run executes in this order:</p>

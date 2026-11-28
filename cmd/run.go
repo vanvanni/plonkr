@@ -25,7 +25,7 @@ func newRunCmd() *cobra.Command {
 		Use:                "run [HOST] PROFILE [flags]",
 		Short:              "Execute a profile, with an SSH host when needed",
 		DisableFlagParsing: true,
-		Long: `Execute an expanded profile. HOST is optional for controller-only profiles.
+		Long: `Execute an expanded profile. Omit HOST for controller-only profiles or profiles with ssh_connect.
 
 Built-in flags:
   --dry-run             Preview without SSH; plugin objects use read-only API calls
@@ -164,6 +164,9 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 		if err != nil {
 			return err
 		}
+		if err := plan.ValidateConnection(enabled, bypassTasks); err != nil {
+			return err
+		}
 
 		keys := make(map[string][]byte)
 		defer func() {
@@ -232,7 +235,7 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 			Flags:         enabled,
 			BypassTasks:   bypassTasks,
 			Force:         force,
-			Locks:         executor,
+			Locks:         &executor,
 		}
 
 		work := func(parent context.Context, emit func(runner.Event)) error {

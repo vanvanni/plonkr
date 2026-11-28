@@ -113,9 +113,9 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
 <p>The framework loads settings with <code>plugin "provider" { ... }</code>, accepts named definitions with <code>provider "label" { action = "object" ... }</code>, and calls them in order with <code>provider("label", ...)</code> in <code>setup</code>. Settings merge across includes; conflicting values and duplicate definition names fail before execution. Sensitive inline string attributes are redacted.</p>
 <p>Object actions create, update, replace or explicitly delete with <code>ensure = "absent"</code>. Identity mismatches fail. Every delete, replacement or destructive operation requires terminal approval or <code>--auto-approve</code>. Removing a definition never deletes anything; there is no state file or rollback.</p>
 <p><code>validate</code> is offline. A plugin dry run may read its external API and show differences, but never modifies objects or uses SSH. Bypassed and flag-disabled steps do not connect. Plugin runs use plain output. Plugin calls buffer up to 1 MiB before redaction and show their sanitized diff before approval; core SSH output streams through a redactor that handles credentials split across writes.</p>
-<p><code>plonk run PROFILE</code> omits HOST for profiles containing only plugin, controller wait and log steps. Profiles with SSH work or task locks require <code>plonk run HOST PROFILE</code>, even when those steps are disabled.</p>
+<p><code>plonk run PROFILE</code> omits HOST for controller-only profiles or profiles that select a runtime target with <code>ssh_connect</code>. Without a connection block, SSH work and task locks require <code>plonk run HOST PROFILE</code>, even when those steps are disabled.</p>
 <h2 id="configuration">configuration</h2>
-<p>Declares the accounts and timezone the machine should have. Groups and users with <code>create = true</code> (the default) and the timezone become an automatic first task called <strong>Configuration</strong>, which runs before your own tasks in this order: groups, users, timezone.</p>
+<p>Declares the accounts and timezone the machine should have. Groups and users with <code>create = true</code> (the default) and the timezone become an automatic first task called <strong>Configuration</strong>, which runs groups, users, then timezone. It runs before your own tasks unless an explicit <code>ssh_connect</code> is present; then it runs immediately after connection.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Key</th><th>Type</th><th>What it does</th></tr></thead>
 <tbody>
@@ -189,17 +189,18 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
   }
 }</code></pre>
 <h2 id="tasks">tasks</h2>
-<p>Holds named <code>task</code> blocks. Tasks run in ascending <code>order</code>, after the Configuration task. Within a task, all <code>setup</code> steps run before all <code>script</code> steps, regardless of where the keys appear.</p>
+<p>Holds named <code>task</code> blocks. Tasks run in ascending <code>order</code>. Configuration runs first, or immediately after an explicit connection task. Within a task, all <code>setup</code> steps run before all <code>script</code> steps, regardless of where the keys appear.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Key</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>order</code></td><td>integer</td><td>required</td><td>Position of the task, 0 or higher. Must be unique within the profile.</td></tr>
 <tr><td><code>bypass</code></td><td>bool</td><td><code>false</code></td><td>Skip this task and report it as bypassed. <code>plonk run --bypass "NAME"</code> does the same for a single run.</td></tr>
+<tr><td><code>ssh_connect</code></td><td>block</td><td>none</td><td>Select an SSH target at runtime, in its own task. See <a href="#waiting">connection settings</a>.</td></tr>
 <tr><td><code>lock</code></td><td>block</td><td>none</td><td>Bypass this task when the target already matches. See <a href="#lock">lock</a>.</td></tr>
 <tr><td><code>setup</code></td><td>list</td><td>none</td><td>Managed operations on declared resources, plus <code>flag()</code>, <code>log()</code>, the <a href="#waiting">waiting</a> functions and <a href="#plugins">plugin</a> calls. See <a href="#functions">functions</a>.</td></tr>
 <tr><td><code>script</code></td><td>list</td><td>none</td><td>Shell commands as strings, plus <code>run()</code>, <code>flag()</code>, <code>log()</code> and the <a href="#waiting">waiting</a> functions. Each string runs in its own remote shell, so a <code>cd</code> does not carry over.</td></tr>
 </tbody></table></div>
-<p>Each task needs at least one step in <code>setup</code> or <code>script</code>.</p>
+<p>Each task needs at least one step in <code>setup</code> or <code>script</code>, or one standalone <a href="#waiting"><code>ssh_connect</code> block</a>.</p>
 <h3 id="lock">lock</h3>
 <p>An optional block inside a task. When it holds, the whole task is bypassed and the run moves on to the next task. Both keys are optional, but at least one is required, and they can be combined. The task is bypassed only when <strong>every</strong> directive you set holds; if any one does not, the task runs.</p>
 <div class="table-wrap"><table>
@@ -240,8 +241,6 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
 <tr><td><code>flag("NAME", STEP, ...)</code></td><td>setup, script</td><td>Run the steps only when <code>--NAME</code> is passed to <code>plonk run</code>; otherwise they are reported as skipped. Names are lowercase with <code>-</code>. Names of built-in options are reserved and rejected when the profile is loaded: <code>help</code>, <code>tty</code>, <code>dry-run</code>, <code>no-tui</code>, <code>profiles-dir</code>, <code>bypass</code>, <code>version</code>, <code>auto-approve</code>, <code>force</code> and <code>arg</code>.</td></tr>
 <tr><td><code>log("MESSAGE", "COLOR")</code></td><td>setup, script</td><td>Print a message locally. The optional color is one of <code>default</code>, <code>black</code>, <code>red</code>, <code>green</code>, <code>yellow</code>, <code>blue</code>, <code>magenta</code>, <code>cyan</code>, <code>white</code> or <code>gray</code>.</td></tr>
 <tr><td><code>wait("30s")</code></td><td>setup, script</td><td>Pause on the controller. See <a href="#waiting">waiting</a>.</td></tr>
-<tr><td><code>wait_ssh("2m")</code></td><td>setup, script</td><td>Retry an SSH login until it succeeds or the timeout passes.</td></tr>
-<tr><td><code>wait_until("COMMAND", "1m", "2s")</code></td><td>setup, script</td><td>Retry a remote command until it exits zero; the interval is optional and defaults to 5s.</td></tr>
 <tr><td><code>PROVIDER("LABEL", ...)</code></td><td>setup</td><td>Call named <a href="#plugins">plugin</a> definitions in order. No provider ships in this beta.</td></tr>
 </tbody></table></div>
 <pre><code class="language-hcl">tasks {
@@ -277,13 +276,32 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
   }
   commands = ["printf '%s:%s' ${shellquote(args.name)} ${args.port}"]
 }</code></pre>
-<h2 id="waiting">Waiting</h2>
-<p><code>wait("30s")</code> pauses on the controller. <code>wait_ssh("2m")</code> retries an SSH login. <code>wait_until("curl -fsS http://localhost:8080/health", "1m", "2s")</code> retries a command as the SSH login user with <code>sh -ec</code> until it exits zero. Use <code>shellquote()</code> for argument values. All three work in setup, script, flags and snippets; each is one step.</p>
-<p>Durations use Go syntax with s, m and h and must total whole seconds from 1 second to 1 hour. Retry intervals default to 5s and cannot exceed the timeout; specify an interval for timeouts below 5s. Arguments may use <code>args.*</code> and are validated before connecting.</p>
-<p>Probes start immediately, run without overlapping, always use BatchMode=yes and disable PTYs, even with <code>--tty</code>. Each attempt is limited to the remaining timeout; SSH ConnectTimeout is at most 10 seconds. Connection and authentication failures retry. Host-key verification failures stop immediately: verify the identity, use <code>StrictHostKeyChecking accept-new</code> for trusted new lab addresses, or remove a verified stale entry for a recreated host with <code>ssh-keygen -R HOST</code>. Plonkr preserves your OpenSSH host-key policy.</p>
-<p>Changed failure reasons and the final success summary appear in output and logs; timeout errors include the last reason. The TUI shows elapsed time. Ctrl+C interrupts waits. Dry runs show planned steps without waiting or connecting. Flags, bypass and task locks apply normally.</p>
+<h2 id="waiting">Waiting and SSH connection</h2>
+<p><strong>Unreleased connection revision.</strong> This interface is in the working tree and is not part of the published beta.5 release.</p>
+<p><code>wait("30s")</code> pauses on the controller, checking no condition. It works in setup, script, flags and snippets. Durations use s, m and h and must total whole seconds from 1s to 1h.</p>
+<p>Use a dedicated connection task to select the target at runtime. Run with <code>plonk run PROFILE</code>, without a HOST placeholder:</p>
+<pre><code class="language-hcl">tasks {
+  task "Connect" {
+    order = 10
+    ssh_connect {
+      host    = "web"
+      user    = "ubuntu"
+      timeout = "3m"
+    }
+  }
+  task "Configure" {
+    order  = 20
+    script = ["id"]
+  }
+}</code></pre>
+<p>Exactly one of <code>host</code> or <code>source</code> is required. A host may be an SSH alias, hostname or address. The optional user follows OpenSSH settings when omitted; do not also put a user in host. OpenSSH supplies identity files, ports and host-key policy. Settings accept <code>args.*</code>.</p>
+<p><code>source = "provider.definition"</code> resolves that named machine's SSH address through a provider during execution. The optional user overrides its discovered user. Discovery is read-only; creation/start belongs in earlier plugin tasks. No provider ships yet. Sources require a future compiled-in provider supporting SSH discovery.</p>
+<p>Timeout defaults to 3m, with the same 1s–1h limits as wait. Login is retried immediately and every 5s (or the timeout when shorter), completing as soon as it succeeds. Discovery and probes share the timeout. Probes are noninteractive, disable PTYs even with <code>--tty</code>, and use a ConnectTimeout of at most 10s. Connection, discovery and authentication failures retry; host-key verification failures stop immediately. Verify identities before using <code>StrictHostKeyChecking accept-new</code> or removing verified stale keys with <code>ssh-keygen -R HOST</code>. Existing host-key policy is preserved.</p>
+<p>Only one connection block is allowed per expanded run, in its own task without setup, script or lock. Controller waits, logs and plugin calls may precede it; SSH work and locks may follow it. Automatic Configuration tasks from every included profile run immediately after connection. Bypassing the connection with SSH work enabled is a preflight error. If HOST is also supplied, the explicit block selects the target; HOST is not used before it. Existing HOST-based profiles retain their behavior.</p>
+<p>Output and logs show changed failure reasons, the success summary and selected target; timeouts include the last reason. The TUI shows elapsed time. Ctrl+C cancels waits and probes. Dry runs plan connections without SSH or discovery; plugin previews retain read-only API access.</p>
+<p><strong>Compatibility change:</strong> <code>wait_ssh()</code> and <code>wait_until()</code> are removed. Replace wait_ssh with a connection task; use ordinary shell scripts for remote readiness checks.</p>
 <h2 id="include">Includes</h2><p>Nested names such as <code>include = ["proxmox/machines"]</code> resolve from the profiles root, never from the including file's subfolder. Include blocks accept the same names. See <a href="profiles.html">name limits and file path rules</a>.</p>
-<p><code>include</code> loads other profiles into this one. Their Configuration tasks run first, then this profile's Configuration task, then the included tasks, then this profile's own tasks. Resources from an included profile stay private to it: refer to them from that profile's own tasks, not from the including profile. Include cycles are rejected.</p>
+<p><code>include</code> loads other profiles into this one. Their Configuration tasks run first, then this profile's Configuration task, then the included tasks, then this profile's own tasks. When ssh_connect is present, all Configuration tasks move immediately after the connection task. Resources from an included profile stay private to it: refer to them from that profile's own tasks, not from the including profile. Include cycles are rejected.</p>
 <p>A profile is merged once, however many include paths reach it. If <code>left</code> and <code>right</code> both include <code>base</code>, <code>base</code> runs once, at the position where it is first reached (depth first, in the order listed). Listing the same profile twice in one <code>include</code> list is an error, because it is almost always a typo. A locked task in a shared profile is therefore valid.</p>
 <p>Forward values to an included profile with a labeled include block. Included profiles use supplied values or their own defaults and never prompt independently. Use either blocks or the legacy list in one profile. Shared profiles are merged once when their effective inputs match; differing inputs are a preflight error.</p>
 <pre><code class="language-hcl">include "base" {

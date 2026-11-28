@@ -72,7 +72,7 @@ $env:PLONK_UNINSTALL = '1'; irm https://plonkr.dev/install.ps1 | iex</code></pre
 <tbody>
 <tr><td><code>plonk validate PROFILE</code></td><td>Parse and validate a profile and print the expanded plan. Fully offline and never prompts. Accepts <code>--profiles-dir DIR</code> and repeatable <code>--arg NAME=VALUE</code>; with required arguments missing, it checks argument contracts and lists the missing inputs instead.</td></tr>
 <tr><td><code>plonk run HOST PROFILE</code></td><td>Execute a profile over SSH. <code>HOST</code> is an SSH alias or <code>user@host</code>.</td></tr>
-<tr><td><code>plonk run PROFILE</code></td><td>Execute a controller-only profile (plugin, <code>wait()</code> and <code>log()</code> steps only) without a host.</td></tr>
+<tr><td><code>plonk run PROFILE</code></td><td>Execute a controller-only profile or select the host at runtime with <code>ssh_connect</code>.</td></tr>
 <tr><td><code>plonk version</code></td><td>Print the CLI version.</td></tr>
 </tbody></table></div>
 <div class="table-wrap"><table>

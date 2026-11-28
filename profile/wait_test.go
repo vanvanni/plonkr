@@ -10,9 +10,9 @@ import (
 
 func TestWaitParsing(t *testing.T) {
 	for _, phase := range []string{"setup", "script"} {
-		plan := parseOK(t, taskSource("waits", fmt.Sprintf("order = 0\n%s = [wait(\"1m30s\"), flag(\"ready\", wait_ssh(\"2m\")), wait_until(\"true\", \"5s\", \"1s\")]", phase)))
+		plan := parseOK(t, taskSource("waits", fmt.Sprintf("order = 0\n%s = [wait(\"1m30s\"), flag(\"ready\", wait(\"2s\"))]", phase)))
 		steps := plan.Tasks[0].Steps
-		if len(steps) != 3 || steps[0].Duration != 90*time.Second || steps[1].Interval != 5*time.Second || steps[2].Command != "true" || len(steps[1].Flags) != 1 {
+		if len(steps) != 2 || steps[0].Duration != 90*time.Second || len(steps[1].Flags) != 1 {
 			t.Fatalf("steps: %+v", steps)
 		}
 	}
@@ -45,7 +45,7 @@ default = "1s"
 arguments {
 argument "delay" { type = string }
 }
-commands = [flag("ready", wait(args.delay)), wait_ssh("5s"), wait_until("true", "5s")]
+commands = [flag("ready", wait(args.delay))]
 }
 `)
 	p, err := PrepareProfile("root", dir)

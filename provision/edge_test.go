@@ -618,7 +618,7 @@ func TestExecutorTimezoneFallsBackToThePlan(t *testing.T) {
 	if call := readCapture(t, capture); !strings.Contains(call.Args[len(call.Args)-1], "Europe/Paris") {
 		t.Fatalf("remote command = %q", call.Args[len(call.Args)-1])
 	}
-	if err := (Executor{SSH: runner.SSH{Host: "fixture"}, Plan: &profile.Plan{}}).Execute(t.Context(), profile.Step{Op: profile.OpTimezone}, nil, nil); err == nil || !strings.Contains(err.Error(), "timezone is empty") {
+	if err := (&Executor{SSH: runner.SSH{Host: "fixture"}, Plan: &profile.Plan{}}).Execute(t.Context(), profile.Step{Op: profile.OpTimezone}, nil, nil); err == nil || !strings.Contains(err.Error(), "timezone is empty") {
 		t.Fatalf("an empty timezone must fail before connecting: %v", err)
 	}
 }

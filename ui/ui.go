@@ -131,7 +131,7 @@ func (m *model) event(e runner.Event) {
 		if e.Kind == runner.StepStarted {
 			m.waitStarted = time.Time{}
 			op := m.plan.Tasks[e.Task].Steps[e.Step].Op
-			if op == profile.OpWait || op == profile.OpWaitSSH || op == profile.OpWaitUntil {
+			if op == profile.OpWait || op == profile.OpSSHConnect {
 				m.waitStarted = time.Now()
 			}
 			// log() messages are not commands; they already appear in the output.
