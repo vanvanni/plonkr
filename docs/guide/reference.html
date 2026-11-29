@@ -109,7 +109,7 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
 <p>HCL preserves the type of a single-value interpolation: <code>"${args.port}"</code> remains numeric when <code>port</code> is an integer. Unit <code>vars</code> require strings. Interpolate numbers into complete strings, for example <code>exec_start = "/usr/bin/server --port ${args.port}"</code>.</p>
 <p>Verified on Ubuntu 24.04 with Go 1.26.0 by the Multipass acceptance suite, including real terminal retries, defaults, cancellation, TUI startup after questions and literal shell quoting. Native Windows console interaction and SSH transport remain unverified.</p>
 <h2 id="plugins">Plugins</h2>
-<p>Beta.5 includes the internal framework for first-party compiled-in integrations. <strong>No provider ships yet.</strong> Proxmox remains a proposal; provider examples cannot run in this build. The unreleased develop branch also supports the <a href="variables.html"><code>.plonkr</code> variables file</a>.</p>
+<p>Beta.6 includes the internal framework for first-party compiled-in integrations. <strong>No provider ships yet.</strong> Proxmox remains a proposal; provider examples cannot run in this build. Beta.6 also supports the <a href="variables.html"><code>.plonkr</code> variables file</a>.</p>
 <p>The framework loads settings with <code>plugin "provider" { ... }</code>, accepts named definitions with <code>provider "label" { action = "object" ... }</code>, and calls them in order with <code>provider("label", ...)</code> in <code>setup</code>. Settings merge across includes; conflicting values and duplicate definition names fail before execution. Sensitive inline string attributes are redacted.</p>
 <p>Object actions create, update, replace or explicitly delete with <code>ensure = "absent"</code>. Identity mismatches fail. Every delete, replacement or destructive operation requires terminal approval or <code>--auto-approve</code>. Removing a definition never deletes anything; there is no state file or rollback.</p>
 <p><code>validate</code> is offline. A plugin dry run may read its external API and show differences, but never modifies objects or uses SSH. Bypassed and flag-disabled steps do not connect. Plugin runs use plain output. Plugin calls buffer up to 1 MiB before redaction and show their sanitized diff before approval; core SSH output streams through a redactor that handles credentials split across writes.</p>
@@ -277,7 +277,7 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
   commands = ["printf '%s:%s' ${shellquote(args.name)} ${args.port}"]
 }</code></pre>
 <h2 id="waiting">Waiting and SSH connection</h2>
-<p><strong>Unreleased connection revision.</strong> This interface is in the working tree and is not part of the published beta.5 release.</p>
+<p><strong>Beta.6 connection revision.</strong> This interface replaces the beta.5 waiting functions.</p>
 <p><code>wait("30s")</code> pauses on the controller, checking no condition. It works in setup, script, flags and snippets. Durations use s, m and h and must total whole seconds from 1s to 1h.</p>
 <p>Use a dedicated connection task to select the target at runtime. Run with <code>plonk run PROFILE</code>, without a HOST placeholder:</p>
 <pre><code class="language-hcl">tasks {
@@ -308,7 +308,7 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
   arguments = { environment = args.environment }
 }</code></pre>
 <h2 id="variables">Variables file</h2>
-<p><strong>Unreleased.</strong> The variables file implementation is available on develop. It is not part of the published beta.5 release. See <a href="variables.html">the variables guide</a>.</p>
+<p><strong>Available in beta.6.</strong> Variables files keep credentials local and pass them only to steps that use them. See <a href="variables.html">the variables guide</a>.</p>
 <p>Controller expressions use <code>plonk.NAME</code> only in plugin attributes and unit <code>vars</code>. Target commands use <code>$PLONK_NAME</code>; each step receives only names it mentions, including mentions in quotes and comments. Missing active values stop a run before SSH. Bypassed tasks, disabled steps and unused definitions do not require values. The target prefix <code>PLONK_</code> and flag name <code>plonk-file</code> are reserved.</p>
 <h2 id="layout">Directory layout</h2>
 <pre><code>profiles/
