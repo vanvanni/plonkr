@@ -34,7 +34,7 @@ func phaseContext(phase Phase) *hcl.EvalContext {
 		"flag": actionFunction(2, true, flagAction),
 		"log":  actionFunction(1, true, logAction),
 	}
-	for _, op := range []Op{OpWait, OpWaitSSH, OpWaitUntil} {
+	for _, op := range []Op{OpWait} {
 		functions[string(op)] = actionFunction(1, true, func(args []cty.Value) (action, error) {
 			return waitAction(op, args)
 		})
@@ -97,7 +97,7 @@ func flagAction(args []cty.Value) (action, error) {
 		return action{}, fmt.Errorf("invalid flag name %q", name)
 	}
 	switch name {
-	case "help", "tty", "dry-run", "no-tui", "profiles-dir", "bypass", "version", "auto-approve", "force", "arg":
+	case "help", "tty", "dry-run", "no-tui", "profiles-dir", "bypass", "version", "auto-approve", "force", "arg", "plonk-file":
 		return action{}, fmt.Errorf("reserved flag name %q", name)
 	}
 	return action{flag: name, children: slices.Clone(args[1:])}, nil
@@ -230,7 +230,7 @@ func (d *stepDecoder) decode(value cty.Value, flags []string) error {
 			}
 		}
 		return nil
-	case item.step.Op == OpLog, item.step.Op == OpWait, item.step.Op == OpWaitSSH, item.step.Op == OpWaitUntil:
+	case item.step.Op == OpLog, item.step.Op == OpWait:
 		return d.append(item.step, flags)
 	default:
 		if d.phase != PhaseSetup {

@@ -79,18 +79,21 @@ timezone and result reporting. The application example is copied into scratch
 and its external repository/key/host-trust placeholders are replaced with fixture
 values; the checked-in example stays unchanged.
 
-The 19 guest scenario groups cover:
+The 20 guest scenario groups cover:
+
+- Variables files: non-root per-step environments, argv inspection, exact multiline bytes, output/journal masking, preflight rejection, locks and private units. Watchdog scenarios kill both SSH and the controller, check sensitive process cleanup, and verify private FIFO modes and removal.
 
 - Nested profile names: real SSH execution, root-based includes, shared includes merged once, explicit path/base behavior, cross-folder cycles and escaping symlinks.
 
-- Waiting: recovery after sshd stops and restarts, command readiness retries,
-  timeout diagnostics, dry runs, bypass, noninteractive probes with `--tty`,
-  and summaries in the journal.
+- Waiting and runtime SSH: recovery after sshd restarts, runtime target selection,
+  automatic configuration after connection, locks on the selected target, bypass
+  rejection, timeout diagnostics, dry runs, noninteractive probes with `--tty`,
+  journal summaries and rejection of removed wait functions.
 
 - All shipped example profiles: validation, preview and execution (external
   placeholders are replaced in the application example). Adding another example
   requires adding an execution scenario; validation alone does not satisfy the suite.
-- Minimal example over SSH, plus `/etc/plonkr`, environment override and explicit
+- Minimal example over SSH, plus isolated working-directory setups, environment override and explicit
   directory precedence.
 - Application setup: automatic users/groups, explicit GID, public login key,
   service-account defaults, timezone, rendered unit contents/ownership/mode.
@@ -183,3 +186,23 @@ Beta.4 verification (2026-11-28): the full suite passed all 19 groups on Ubuntu
 Windows native checks and website validation passed; the VM was removed. Name
 validation and include parsing also passed over 2.2 million fuzz inputs. Native
 Windows SSH transport and Linux arm64 runtime remain unverified.
+
+Variables verification (2026-11-29): the full 20-group suite passed on Ubuntu
+24.04 with Go 1.26.0, including Linux vet/race checks, launched from a Windows
+host. The variables group verified exact environments and argv isolation, output
+and journal redaction, normal completion, killed SSH and killed controller
+cleanup, FIFO type/modes/removal, preflight rejection, locks and private units.
+Real dash/bash tests also cover binary payloads, truncated/corrupt frames,
+closed output channels, TERM-ignoring descendants, command SIGPIPE semantics,
+umask and exit status. More than 6.7 million combined fuzz inputs passed across
+file parsing, headers, framing, token scanning and redaction. This does not
+extend the evidence to native Windows OpenSSH transport or concurrent runs.
+
+Working-directory setups (2026-11-29): native vet/tests and the full Multipass
+suite passed on Ubuntu 24.04 with Go 1.26.0, including all Linux race tests and
+20/20 real-SSH groups. Discovery now runs identical profile references in two
+independent working directories, each with root-based includes and local snippets,
+checks missing-profile isolation and no implicit setup creation, and retains
+environment/flag precedence coverage. CLI tests also verify each setup uses its
+own unit templates and dynamic flags. The disposable VM was removed. Website
+checks/build passed. Native Windows SSH transport remains unverified.

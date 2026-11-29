@@ -44,7 +44,7 @@ func TestProfileResolution(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"bare name uses the profiles directory, never the working directory", []string{"web"}, "from-env-dir"},
+		{"environment overrides the working directory for names", []string{"web"}, "from-env-dir"},
 		{"bare name with .hcl prefers the working directory", []string{"web.hcl"}, "from-cwd"},
 		{"--profiles-dir beats the environment", []string{"web", "--profiles-dir", flagDir}, "from-flag-dir"},
 		{".hcl is a path even with --profiles-dir", []string{"web.hcl", "--profiles-dir", flagDir}, "from-cwd"},
@@ -65,6 +65,62 @@ func TestProfileResolution(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if _, err := resolvedName(t, "web.hcl"); err == nil {
 		t.Fatal("missing explicit file resolved as a name")
+	}
+}
+
+func TestWorkingDirectorySetups(t *testing.T) {
+	t.Setenv("PLONK_PROFILES_DIR", "")
+	if err := os.Unsetenv("PLONK_PROFILES_DIR"); err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"first", "second"} {
+		base := t.TempDir()
+		files := map[string]string{
+			"nested/web.hcl": `include = ["shared/base"]
+unit "local.service" { source = "local.tmpl" }
+tasks {
+ task "Local" {
+  order = 10
+  setup = [unit("local.service")]
+  script = [run("local")]
+ }
+}`,
+			"shared/base.hcl":    "tasks {\n task \"" + label + " include\" {\n order = 0\n script = [\"true\"]\n }\n}",
+			"snippets/local.hcl": "snippet \"local\" { commands = [flag(\"inspect\", \"echo " + label + " snippet\")] }",
+			"files/local.tmpl":   "[Service]\nExecStart=/bin/true\n# " + label,
+		}
+		for name, source := range files {
+			path := filepath.Join(base, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Chdir(base)
+		for _, args := range [][]string{
+			{"validate", "nested/web"},
+			{"run", "host", "nested/web", "--dry-run", "--inspect"},
+		} {
+			out, _, err := runCLI(t, args...)
+			if err != nil || !strings.Contains(out, label+" include") || !strings.Contains(out, label+" snippet") {
+				t.Fatalf("%v: %v\n%s", args, err, out)
+			}
+		}
+		plan, err := loadProfileRef("nested/web", "", false)
+		if err != nil || !strings.Contains(plan.Units["local.service"].Content, label) {
+			t.Fatalf("local template: %v", err)
+		}
+	}
+	// No parent search or implicit setup creation in an empty directory.
+	t.Chdir(t.TempDir())
+	if _, err := resolvedName(t, "nested/web"); err == nil {
+		t.Fatal("profile leaked from a different working directory")
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("lookup created files: %v, %v", entries, err)
 	}
 }
 

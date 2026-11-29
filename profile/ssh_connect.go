@@ -1,0 +1,176 @@
+package profile
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/hashicorp/hcl/v2"
+	"github.com/vanvanni/plonkr/plugin"
+)
+
+// SSHConnect selects the single SSH target for the remainder of a run.
+// Source identifies a plugin definition; Host is a literal destination instead.
+type SSHConnect struct {
+	Host, Source, User string
+}
+
+var sshConnectSchema = hcl.BodySchema{
+	Attributes: []hcl.AttributeSchema{
+		{Name: "host"}, {Name: "source"}, {Name: "user"}, {Name: "timeout"},
+	},
+}
+
+var sshHostPattern = regexp.MustCompile(`^[a-zA-Z0-9_\[][a-zA-Z0-9_.@:%+\[\]-]*$`)
+var sshUserPattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
+
+// ValidateSSHHost rejects empty destinations, options and shell metacharacters.
+func ValidateSSHHost(host string) error {
+	if !sshHostPattern.MatchString(host) {
+		return fmt.Errorf("invalid SSH destination %q: use an SSH alias, hostname or user@host", host)
+	}
+	return nil
+}
+
+// SSHDestination validates a discovered address before passing it to OpenSSH.
+func SSHDestination(host, user string) (string, error) {
+	if err := ValidateSSHHost(host); err != nil {
+		return "", err
+	}
+	if user == "" {
+		return host, nil
+	}
+	if !sshUserPattern.MatchString(user) || strings.Contains(host, "@") {
+		return "", fmt.Errorf("SSH user must be a valid login name and host must not already contain a user")
+	}
+	return user + "@" + host, nil
+}
+
+func decodeSSHConnect(block *hcl.Block) (Step, error) {
+	attrs, err := blockAttributes(block.Body, "host", "source", "user", "timeout")
+	if err != nil {
+		return Step{}, err
+	}
+	f, err := evaluateLiterals(attrs, "host", "source", "user", "timeout")
+	if err != nil {
+		return Step{}, err
+	}
+	c := SSHConnect{
+		Host: f.optionalString("host", ""), Source: f.optionalString("source", ""),
+		User: f.optionalString("user", ""),
+	}
+	timeout := f.optionalString("timeout", "3m")
+	if f.err != nil {
+		return Step{}, f.err
+	}
+	_, hasHost := attrs["host"]
+	_, hasSource := attrs["source"]
+	if hasHost == hasSource || (hasHost && c.Host == "") || (hasSource && c.Source == "") {
+		return Step{}, fmt.Errorf("ssh_connect requires exactly one non-empty host or source")
+	}
+	if _, hasUser := attrs["user"]; hasUser && !sshUserPattern.MatchString(c.User) {
+		return Step{}, fmt.Errorf("invalid SSH user")
+	}
+	target := c.Host
+	if hasSource {
+		provider, name, ok := strings.Cut(c.Source, ".")
+		if !ok || !plugin.Label.MatchString(name) || !pluginNamePattern.MatchString(provider) {
+			return Step{}, fmt.Errorf("source must name a plugin definition, such as proxmox.web")
+		}
+		target = c.Source
+	} else if _, err := SSHDestination(c.Host, c.User); err != nil {
+		return Step{}, err
+	}
+	duration, err := waitDuration(timeout)
+	if err != nil {
+		return Step{}, err
+	}
+	return Step{
+		Op: OpSSHConnect, Phase: PhaseSetup, Text: "ssh_connect " + target,
+		Connection: &c, Duration: duration, Interval: min(5*time.Second, duration),
+	}, nil
+}
+
+var pluginNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
+
+// arrangeConnection moves every included baseline behind the explicit connection.
+// Without a connection block the existing HOST-based ordering stays unchanged.
+func (p *Plan) arrangeConnection() error {
+	connection := -1
+	baselines := []Task{}
+	ordered := []Task{}
+	for _, task := range p.Tasks {
+		if task.Baseline {
+			baselines = append(baselines, task)
+			continue
+		}
+		for _, step := range task.Steps {
+			if step.Op == OpSSHConnect {
+				if connection >= 0 {
+					return fmt.Errorf("only one ssh_connect is allowed per run")
+				}
+				connection = len(ordered)
+			}
+		}
+		ordered = append(ordered, task)
+	}
+	if connection < 0 {
+		return nil
+	}
+	for _, task := range ordered[:connection] {
+		if taskNeedsSSH(task) {
+			return fmt.Errorf("task %q needs SSH before ssh_connect", task.Name)
+		}
+	}
+	tasks := append([]Task{}, ordered[:connection+1]...)
+	tasks = append(tasks, baselines...)
+	p.Tasks = append(tasks, ordered[connection+1:]...)
+	return nil
+}
+
+func taskNeedsSSH(t Task) bool {
+	if !t.Lock.IsZero() {
+		return true
+	}
+	for _, s := range t.Steps {
+		if s.Op != OpPlugin && s.Op != OpLog && s.Op != OpWait && s.Op != OpSSHConnect {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Plan) HasSSHConnect() bool {
+	for _, t := range p.Tasks {
+		for _, s := range t.Steps {
+			if s.Op == OpSSHConnect {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ValidateConnection rejects bypassed connection tasks before external operations.
+func (p *Plan) ValidateConnection(flags, bypass map[string]bool) error {
+	if !p.HasSSHConnect() {
+		return nil
+	}
+	connectBypassed, needsSSH := false, false
+	for _, task := range p.Tasks {
+		ignored := task.Bypass || bypass[task.Name]
+		for _, step := range task.Steps {
+			if step.Op == OpSSHConnect {
+				connectBypassed = ignored
+			}
+			if !ignored && len(step.MissingFlags(flags)) == 0 && taskNeedsSSH(Task{Steps: []Step{step}, Lock: task.Lock}) {
+				needsSSH = true
+			}
+		}
+	}
+	if connectBypassed && needsSSH {
+		return fmt.Errorf("ssh_connect cannot be bypassed while SSH work is enabled")
+	}
+	return nil
+}

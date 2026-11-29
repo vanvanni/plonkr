@@ -1,0 +1,96 @@
+package provision
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/vanvanni/plonkr/plugin"
+	"github.com/vanvanni/plonkr/profile"
+	"github.com/vanvanni/plonkr/runner"
+)
+
+func TestProviderSSHDiscovery(t *testing.T) {
+	capture := installFakeSSH(t)
+	connected, closed, discovered, created := 0, 0, 0, false
+	provider := plugin.New(plugin.Spec[struct{}]{
+		Name:      "fake",
+		Configure: func(d *plugin.Decoder) (struct{}, error) { return struct{}{}, d.Err() },
+		Connect:   func(context.Context, struct{}) error { connected++; return nil },
+		Close:     func(struct{}) error { closed++; return nil },
+		Objects: []plugin.Object[struct{}]{plugin.NewObject(plugin.ObjectSpec[struct{}, string]{
+			Name: "vm", Decode: func(d *plugin.Decoder) (string, error) { return d.Label(), d.Err() },
+			Read: func(_ context.Context, _ plugin.Run[struct{}], want string) (string, bool, error) {
+				return want, created, nil
+			},
+			Create: func(context.Context, plugin.Run[struct{}], string) error { created = true; return nil },
+			Delete: func(context.Context, plugin.Run[struct{}], string) error { return nil },
+			Diff:   func(string, string) []plugin.Change { return nil },
+			SSH: func(ctx context.Context, _ struct{}, name string) (plugin.SSHConfig, error) {
+				discovered++
+				if _, ok := ctx.Deadline(); !ok || !created || name != "web" {
+					return plugin.SSHConfig{}, errors.New("invalid discovery context")
+				}
+				return plugin.SSHConfig{Host: "discovered-web", User: "ubuntu"}, nil
+			},
+		})},
+	})
+	set, err := plugin.NewSet(provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := `plugin "fake" {}
+fake "web" { action = "vm" }
+tasks {
+ task "Create" {
+  order = 0
+  setup = [fake("web")]
+ }
+ task "Connect" {
+  order = 1
+  ssh_connect {
+   source = "fake.web"
+   timeout = "15s"
+  }
+ }
+ task "Work" {
+  order = 2
+  script = ["id"]
+ }
+}`
+	p, err := profile.Prepare([]byte(source), "runtime.hcl", t.TempDir(), set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := p.Bind(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.ClosePlugins()
+	e := Executor{Plan: plan, SSH: runner.SSH{Host: "must-not-use"}}
+	if err := e.Execute(t.Context(), plan.Tasks[2].Steps[0], io.Discard, io.Discard); err == nil {
+		t.Fatal("SSH allowed before connection")
+	}
+	if err := e.Preview(t.Context(), plan.Tasks[0].Steps[0], io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if discovered != 0 || created {
+		t.Fatal("dry-run discovered or created machine")
+	}
+	_, err = runner.Run(t.Context(), plan, runner.Options{}, e.Execute, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if discovered != 1 || connected != 1 || !created || e.SSH.Host != "ubuntu@discovered-web" {
+		t.Fatalf("discovered=%d connected=%d created=%t SSH=%+v", discovered, connected, created, e.SSH)
+	}
+	inv := readCapture(t, capture)
+	if !strings.Contains(strings.Join(inv.Args, " "), "ubuntu@discovered-web") {
+		t.Fatal(inv)
+	}
+	if err := plan.CloseConnections(); err != nil || closed != 1 {
+		t.Fatalf("close: %v %d", err, closed)
+	}
+}

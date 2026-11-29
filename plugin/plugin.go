@@ -21,6 +21,10 @@ type Target interface {
 	Run(context.Context, string, io.Reader) error
 	Output(context.Context, string, int) ([]byte, error)
 }
+
+// SSHConfig is discovered from a specific provider definition at execution time.
+// OpenSSH configuration supplies authentication, ports and host-key policy.
+type SSHConfig struct{ Host, User string }
 type Run[C any] struct {
 	Client  C
 	Out     io.Writer
@@ -46,6 +50,7 @@ type ObjectSpec[C, T any] struct {
 	Update     func(context.Context, Run[C], T, T) error
 	Delete     func(context.Context, Run[C], T) error
 	Diff       func(T, T) []Change
+	SSH        func(context.Context, C, T) (SSHConfig, error)
 }
 type ActionSpec[C, P any] struct {
 	Name        string
@@ -62,6 +67,7 @@ type action[C any] struct {
 	object, valid bool
 	decode        func(*Decoder) (any, error)
 	execute       func(context.Context, Run[C], any, bool, bool, Approval) error
+	ssh           func(context.Context, C, any) (SSHConfig, error)
 }
 type Plugin struct {
 	Name, Summary string
@@ -74,6 +80,7 @@ type ActionInfo struct {
 	Name       string
 	Attributes []Attribute
 	Object     bool
+	SSH        bool
 	decode     func(*Decoder) (any, error)
 }
 type Set struct{ plugins map[string]Plugin }
@@ -97,7 +104,7 @@ var Label = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 var reserved = map[string]bool{}
 
 func init() {
-	for _, n := range []string{"plugin", "name", "include", "arguments", "environment", "configuration", "repository", "unit", "tasks", "task", "lock", "group", "user", "repo", "log", "flag", "run", "wait", "wait_ssh", "wait_until", "shellquote", "args", "env"} {
+	for _, n := range []string{"plugin", "name", "include", "arguments", "environment", "configuration", "repository", "unit", "tasks", "task", "lock", "group", "user", "repo", "log", "flag", "run", "wait", "ssh_connect", "wait_ssh", "wait_until", "shellquote", "args", "env", "plonk"} {
 		reserved[n] = true
 	}
 }
@@ -143,9 +150,32 @@ type Session struct {
 	close             func() error
 	execute           func(context.Context, string, any, bool, bool, io.Writer, Target, func(context.Context, Approval) error, Approval) error
 	connected, closed bool
+	resolveSSH        func(context.Context, string, any) (SSHConfig, error)
 }
 
-func (s *Session) Execute(ctx context.Context, action string, value any, absent, dry bool, out io.Writer, target Target, approve func(context.Context, Approval) error, a Approval) error {
+// ResolveSSH performs read-only discovery; it never creates or starts a machine.
+func (s *Session) ResolveSSH(ctx context.Context, action string, value any) (SSHConfig, error) {
+	if s == nil || s.closed || s.resolveSSH == nil {
+		return SSHConfig{}, errors.New("SSH discovery unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return SSHConfig{}, err
+	}
+	if !s.connected {
+		if s.connect != nil {
+			if err := s.connect(ctx); err != nil {
+				return SSHConfig{}, err
+			}
+		}
+		s.connected = true
+	}
+	return s.resolveSSH(ctx, action, value)
+}
+
+func (s *Session) Execute(ctx context.Context, action string, value any, absent, dry bool, out io.Writer, target Target, approve func(context.Context, Approval) error, a Approval, sensitive ...[]string) error {
+	if len(sensitive) > 0 {
+		ctx = context.WithValue(ctx, sensitiveAttributesKey{}, sensitive[0])
+	}
 	if s == nil || s.closed {
 		return errors.New("plugin session is closed")
 	}
@@ -168,7 +198,7 @@ func (s *Session) Close() error {
 		return nil
 	}
 	s.closed = true
-	defer func() { s.execute = nil; s.connect = nil; s.close = nil }()
+	defer func() { s.execute = nil; s.connect = nil; s.close = nil; s.resolveSSH = nil }()
 	if s.connected && s.close != nil {
 		return s.close()
 	}
@@ -195,7 +225,7 @@ func New[C any](spec Spec[C]) Plugin {
 	}
 	p := Plugin{Name: spec.Name, Summary: spec.Summary, Settings: slices.Clone(spec.Settings), valid: valid, actions: map[string]ActionInfo{}}
 	for n, a := range all {
-		p.actions[n] = ActionInfo{Name: n, Attributes: slices.Clone(a.attrs), Object: a.object, decode: a.decode}
+		p.actions[n] = ActionInfo{Name: n, Attributes: slices.Clone(a.attrs), Object: a.object, SSH: a.ssh != nil, decode: a.decode}
 	}
 	p.configure = func(d *Decoder) (*Session, error) {
 		client, err := spec.Configure(d)
@@ -203,6 +233,13 @@ func New[C any](spec Spec[C]) Plugin {
 			return nil, err
 		}
 		s := &Session{}
+		s.resolveSSH = func(ctx context.Context, name string, value any) (SSHConfig, error) {
+			a, ok := all[name]
+			if !ok || a.ssh == nil {
+				return SSHConfig{}, fmt.Errorf("action %q does not support SSH discovery", name)
+			}
+			return a.ssh(ctx, client, value)
+		}
 		if spec.Connect != nil {
 			s.connect = func(ctx context.Context) error { return spec.Connect(ctx, client) }
 		}
@@ -259,7 +296,13 @@ func NewAction[C, P any](s ActionSpec[C, P]) Action[C] {
 		}}}
 }
 func NewObject[C, T any](s ObjectSpec[C, T]) Object[C] {
-	return Object[C]{action[C]{name: s.Name, attrs: s.Attributes, object: true, valid: s.Decode != nil && s.Read != nil && s.Create != nil && s.Delete != nil && s.Diff != nil,
+	var ssh func(context.Context, C, any) (SSHConfig, error)
+	if s.SSH != nil {
+		ssh = func(ctx context.Context, client C, value any) (SSHConfig, error) {
+			return s.SSH(ctx, client, value.(T))
+		}
+	}
+	return Object[C]{action[C]{name: s.Name, attrs: s.Attributes, object: true, ssh: ssh, valid: s.Decode != nil && s.Read != nil && s.Create != nil && s.Delete != nil && s.Diff != nil,
 		decode: func(d *Decoder) (any, error) { return s.Decode(d) },
 		execute: func(ctx context.Context, r Run[C], v any, absent, dry bool, a Approval) error {
 			want := v.(T)
@@ -307,7 +350,7 @@ func NewObject[C, T any](s ObjectSpec[C, T]) Object[C] {
 				suffix := ""
 				for _, attr := range s.Attributes {
 					if attr.Name == c.Attribute {
-						if attr.Sensitive {
+						if attr.Sensitive || slices.Contains(sensitiveAttributes(ctx), attr.Name) {
 							from, to = "(sensitive)", "(sensitive)"
 						}
 						if attr.Replace {
@@ -355,4 +398,11 @@ func NewObject[C, T any](s ObjectSpec[C, T]) Object[C] {
 			}
 			return nil
 		}}}
+}
+
+type sensitiveAttributesKey struct{}
+
+func sensitiveAttributes(ctx context.Context) []string {
+	names, _ := ctx.Value(sensitiveAttributesKey{}).([]string)
+	return names
 }

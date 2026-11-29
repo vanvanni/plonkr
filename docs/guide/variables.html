@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Variables file · Plonkr</title>
+<meta name="description" content="Keep credentials local and pass variables to steps over SSH input.">
+<meta name="theme-color" content="#0D0E12">
+<link rel="canonical" href="https://plonkr.dev/guide/variables.html">
+<link rel="icon" href="../assets/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../assets/site.webmanifest">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="logo" href="../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
+    <nav class="nav" id="site-nav" aria-label="Main navigation">
+      <a href="../index.html#compare">The problem</a>
+      <a href="../index.html#how">How it goes</a>
+      <a href="../index.html#status">Status</a>
+      <a href="index.html" aria-current="page">Docs</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap"><div class="docs-layout">
+<aside class="sidebar" aria-label="Documentation"><h4>Documentation</h4><nav><a href="index.html">Guide</a>
+<a href="profiles.html">Profiles and locations</a>
+<a href="configuration.html">Configuration and tasks</a>
+<a href="reference.html" aria-current="page">Profile reference</a>
+<a href="repositories.html">Repository SSH keys</a>
+<a href="execution.html">Execution and results</a>
+<a href="examples.html">Examples</a></nav></aside>
+<main class="article" id="main"><h1 id="variables">Variables file</h1>
+<p><strong>Available in beta.6.</strong> Keep real credentials outside Git. Commit only a commented <code>.plonkr.example</code>.</p>
+<pre><code class="language-hcl"># .plonkr — never commit
+password = file("secrets/password")
+retries = 3
+secure = true</code></pre>
+<h2 id="usage">Use a value</h2>
+<pre><code class="language-hcl">tasks {
+  task "Migrate" {
+    order = 10
+    script = ["./migrate.sh # needs $PLONK_PASSWORD"]
+  }
+}</code></pre>
+<p>Names match <code>[a-z][a-z0-9_]{0,63}</code>. Values are strings, signed 64-bit integers or bools; heredocs are allowed. Every value is sensitive. No declarations, defaults, interpolation, references, commands, lists or maps are accepted. The only function is <code>file("path")</code>. Relative credential paths stay inside the variables file's directory; absolute paths are allowed. Files must be regular, UTF-8 without NUL, owned by the current user or root, not group/other writable, and at most 64 KiB. One trailing newline is removed. Credentials whose Unicode representation HCL would normalize are rejected; ordinary HCL string literals follow HCL normalization.</p>
+<p>Use <code>plonk.NAME</code> in plugin settings/definitions or unit <code>vars</code>. It is rejected in commands, arguments, includes, accounts and repository fields. A unit using these variables is installed root-owned with mode <code>0600</code>.</p>
+<p>In HCL strings, write <code>${PLONK_PASSWORD}</code> to produce the shell form <code>${PLONK_PASSWORD}</code>. The simple <code>$PLONK_PASSWORD</code> form needs no escaping.</p>
+<h2 id="sources">Find files</h2>
+<p>By default, Plonkr reads <code>.plonkr</code> in the profile's base directory: the profiles root for named profiles (including subfolders), or the selected file's directory for explicit paths. An explicit <code>--profiles-dir</code> overrides the base directory. No home/current-directory search is performed. An absent default file is silent. Set <code>PLONK_FILE_DISCOVERY=off</code> to disable discovery.</p>
+<p>Add files with repeatable <code>--plonk-file PATH</code> on run or validate, or <code>PLONK_FILE</code> as an OS path list (colon on Unix, semicolon on Windows). Precedence is default, environment list, then flags; later files win. Explicit missing files fail. Files are loaded only when the run needs a variable. Sources and overrides are reported by path and name, never value.</p>
+<h2 id="checks">Check and preview</h2>
+<p><code>plonk validate PROFILE</code> and <code>plonk run HOST PROFILE --dry-run</code> report unresolved variables without connecting or failing merely because a value is absent. Validation notes unused values and values too short to mask. An executing run requires all active values before reading deploy keys, creating a journal or connecting.</p>
+<p>The variables file is limited to 1 MiB and 1024 values; each value is at most 64 KiB. Unix requires the effective user's ownership and no group/other access (<code>chmod 600 PATH</code>). Windows requires ownership by the current user, or by Administrators when that group is enabled in the process token (as in an elevated process); credential files may also be owned by SYSTEM. Windows warns about access beyond the user, SYSTEM and Administrators. Symlinks are followed and checks apply to the open target descriptor. Git-tracked source files are refused; untracked files not ignored generate a warning. Missing or slow Git checks are reported as skipped.</p>
+<h2 id="transport">Environment and output</h2>
+<p>Commands contain shell names, never substituted values. The values travel as a base64 header over SSH input; the target requires POSIX sh, base64, setsid, mkfifo and mktemp. Each step gets only mentioned variables, with a 128 KiB combined value limit, and its own input is preserved. Steps with variables cannot use <code>--tty</code>. Variables do not carry into later steps. Child processes inherit them; root and the same user can inspect a running process's environment. Scripts that pass secrets as arguments or write them to files defeat this protection.</p>
+<p>A watchdog monitors the SSH input channel. A separate payload terminator gives the command its own EOF while the channel remains open. When SSH reports closure, the watchdog kills the step's process group, including ordinary descendants. Normal completion also ends remaining processes in that group. Network partitions are detected according to SSH/TCP timeouts; termination is not instantaneous. A process that explicitly detaches into another session can escape the group.</p>
+<p>Each variable session uses a mode-0600 FIFO inside a private mode-0700 temporary directory. The FIFO carries data in kernel memory; no regular file stores the header, values or payload. The FIFO and directory are removed at session exit. Plonkr preserves the command's original umask, input bytes and exit status.</p>
+<p>Plonkr masks exact raw, base64, URL-encoded, JSON-escaped and long multiline fragments in received output and logs. Values shorter than four bytes are not masked in output; validation warns. Hashes, prefixes and arbitrary transformations are not recognized. Avoid printing credentials. Go/HCL strings cannot be securely erased; owned buffers are cleared.</p>
+<p>See the <a href="reference.html#variables">reference</a> and the repository's commented <code>.plonkr.example</code>.</p>
+</main>
+<aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#variables">Variables file</a><a href="#usage">Usage</a><a href="#sources">Sources</a><a href="#checks">Checks</a><a href="#transport">Transport</a></nav></aside>
+</div></div>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-base" style="margin-top:0;border-top:0;padding-top:0">
+      <span>plonkr · documentation</span>
+      <span>Pre-release docs · plonkr.dev</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

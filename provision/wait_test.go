@@ -46,7 +46,7 @@ func TestWaitRetries(t *testing.T) {
 			clock := &fakeWaitClock{}
 			var out bytes.Buffer
 			calls := 0
-			err := executeWait(t.Context(), profile.Step{Op: profile.OpWaitSSH, Duration: 6 * time.Second, Interval: 2 * time.Second}, &out, clock,
+			err := executeWait(t.Context(), profile.Step{Op: profile.OpSSHConnect, Duration: 6 * time.Second, Interval: 2 * time.Second}, &out, clock,
 				func(ctx context.Context, command string, remaining time.Duration, stdout, stderr io.Writer) error {
 					if command != "true" || remaining != time.Duration(6-2*calls)*time.Second {
 						t.Fatalf("bad attempt: %s %s", command, remaining)
@@ -85,7 +85,7 @@ func TestWaitCancellation(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			clock := &fakeWaitClock{}
-			step := profile.Step{Op: profile.OpWaitUntil, Command: "false", Duration: 5 * time.Second, Interval: time.Second}
+			step := profile.Step{Op: profile.OpSSHConnect, Duration: 5 * time.Second, Interval: time.Second}
 			if during != "attempt" {
 				clock.cancel = cancel
 			}
@@ -93,7 +93,7 @@ func TestWaitCancellation(t *testing.T) {
 				step.Op = profile.OpWait
 			}
 			err := executeWait(ctx, step, nil, clock, func(ctx context.Context, command string, remaining time.Duration, _, _ io.Writer) error {
-				if command != "false" {
+				if command != "true" {
 					t.Fatal(command)
 				}
 				if during == "attempt" {
@@ -119,7 +119,7 @@ func TestHardWait(t *testing.T) {
 
 func TestWaitAttemptConsumesDeadline(t *testing.T) {
 	clock := &fakeWaitClock{}
-	step := profile.Step{Op: profile.OpWaitUntil, Command: "sleep 30", Duration: 5 * time.Second, Interval: time.Second}
+	step := profile.Step{Op: profile.OpSSHConnect, Duration: 5 * time.Second, Interval: time.Second}
 	calls := 0
 	err := executeWait(t.Context(), step, nil, clock,
 		func(_ context.Context, _ string, remaining time.Duration, _, stderr io.Writer) error {

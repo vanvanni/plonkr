@@ -13,3 +13,7 @@ node_modules/
 .syncthing*
 ~syncthing~*
 *.sync-conflict-*
+
+.plonkr
+.plonkr.*
+!.plonkr.example

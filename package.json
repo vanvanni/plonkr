@@ -8,6 +8,6 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check": "node scripts/build.mjs --check"
+    "check": "node --test scripts/build.test.mjs && node scripts/build.mjs --check"
   }
 }

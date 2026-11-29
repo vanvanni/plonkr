@@ -46,6 +46,12 @@ func (l *profileLoader) loadUnit(block *hcl.Block, units map[string]Unit) error 
 			return fmt.Errorf("unit vars must be an object of strings")
 		}
 		for variable, value := range vars.AsValueMap() {
+			if !isType(value, cty.String) && value.IsWhollyKnown() && !value.IsNull() && (value.Type() == cty.Bool || value.Type() == cty.Number) {
+				attrs, _ := block.Body.JustAttributes()
+				if a := attrs["vars"]; a != nil && len(plonkNames(a.Expr)) > 0 {
+					value = cty.StringVal(variableText(value))
+				}
+			}
 			if !hclsyntax.ValidIdentifier(variable) || !isType(value, cty.String) {
 				return fmt.Errorf("unit variable %q must be an HCL identifier with a string value", variable)
 			}
@@ -84,6 +90,11 @@ func (l *profileLoader) loadUnit(block *hcl.Block, units map[string]Unit) error 
 	if strings.TrimSpace(content) == "" || len(content) > maxUnitSize || strings.ContainsRune(content, 0) {
 		return fmt.Errorf("rendered unit must be non-empty, at most 1 MiB, and contain no NUL bytes")
 	}
-	units[name] = Unit{Name: name, Content: content}
+	attrs, _ := block.Body.JustAttributes()
+	var names []string
+	if a := attrs["vars"]; a != nil {
+		names = plonkNames(a.Expr)
+	}
+	units[name] = Unit{Name: name, Content: content, Variables: names, Sensitive: len(names) > 0}
 	return nil
 }
