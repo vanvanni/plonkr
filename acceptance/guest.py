@@ -175,14 +175,27 @@ class Suite:
     def profile_discovery(self):
         name = "acceptance-discovery"
         baseline = 'tasks {\n' + task("Discovery", ["echo DEFAULT_LOCATION"]) + '}\n'
-        self.shell("test ! -e /etc/plonkr/acceptance-discovery.hcl\n"
-                   "install -d -m 755 /etc/plonkr\n"
-                   "printf '%s' " + shlex.quote(baseline)
-                   + " > /etc/plonkr/acceptance-discovery.hcl")
         default_env = dict(self.env)
         default_env.pop("PLONK_PROFILES_DIR", None)
-        check("DEFAULT_LOCATION" in self.cli("validate", name, env=default_env).stdout,
-              "Default /etc/plonkr discovery did not resolve the profile")
+        for label in ("FIRST_WORKSPACE", "SECOND_WORKSPACE"):
+            workspace = self.scratch / label
+            (workspace / "snippets").mkdir(parents=True)
+            (workspace / "shared").mkdir()
+            (workspace / (name + ".hcl")).write_text('include = ["shared/base"]\n')
+            (workspace / "shared/base.hcl").write_text(
+                'tasks {\n  task "Discovery" {\n    order = 0\n    script = [run("local")]\n  }\n}\n')
+            (workspace / "snippets/local.hcl").write_text(
+                'snippet "local" { commands = ["echo ' + label + '"] }\n')
+            check(label in run(BINARY, "validate", name, env=default_env, cwd=workspace).stdout,
+                  "Working directory did not resolve its own dependencies")
+            result = run(BINARY, "run", self.host, name, "--no-tui",
+                         env=default_env, cwd=workspace)
+            check(label in result.stdout and "Complete." in result.stdout,
+                  "Working directory setup did not run over SSH")
+        empty = self.scratch / "empty-workspace"
+        empty.mkdir()
+        run(BINARY, "validate", name, env=default_env, cwd=empty, expected=1)
+        check(not list(empty.iterdir()), "Lookup created an implicit setup")
         self.write(name, baseline.replace("DEFAULT_LOCATION", "ENV_LOCATION"))
         check("ENV_LOCATION" in self.cli("validate", name).stdout,
               "PLONK_PROFILES_DIR did not override default profile lookup")

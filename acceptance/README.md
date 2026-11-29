@@ -93,7 +93,7 @@ The 20 guest scenario groups cover:
 - All shipped example profiles: validation, preview and execution (external
   placeholders are replaced in the application example). Adding another example
   requires adding an execution scenario; validation alone does not satisfy the suite.
-- Minimal example over SSH, plus `/etc/plonkr`, environment override and explicit
+- Minimal example over SSH, plus isolated working-directory setups, environment override and explicit
   directory precedence.
 - Application setup: automatic users/groups, explicit GID, public login key,
   service-account defaults, timezone, rendered unit contents/ownership/mode.
@@ -197,3 +197,12 @@ closed output channels, TERM-ignoring descendants, command SIGPIPE semantics,
 umask and exit status. More than 6.7 million combined fuzz inputs passed across
 file parsing, headers, framing, token scanning and redaction. This does not
 extend the evidence to native Windows OpenSSH transport or concurrent runs.
+
+Working-directory setups (2026-11-29): native vet/tests and the full Multipass
+suite passed on Ubuntu 24.04 with Go 1.26.0, including all Linux race tests and
+20/20 real-SSH groups. Discovery now runs identical profile references in two
+independent working directories, each with root-based includes and local snippets,
+checks missing-profile isolation and no implicit setup creation, and retains
+environment/flag precedence coverage. CLI tests also verify each setup uses its
+own unit templates and dynamic flags. The disposable VM was removed. Website
+checks/build passed. Native Windows SSH transport remains unverified.

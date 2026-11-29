@@ -7,19 +7,16 @@ import (
 	"runtime"
 )
 
-// DefaultProfilesDir returns the configured or platform-default profiles directory.
+// DefaultProfilesDir returns the configured profiles directory or the current directory.
 func DefaultProfilesDir() (string, error) {
 	if dir, set, err := absoluteEnv("PLONK_PROFILES_DIR"); set {
 		return dir, err
 	}
-	if runtime.GOOS == "windows" {
-		dir := os.Getenv("ProgramData")
-		if !filepath.IsAbs(dir) {
-			return "", fmt.Errorf("cannot determine ProgramData directory; set PLONK_PROFILES_DIR")
-		}
-		return filepath.Join(dir, "plonkr"), nil
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("determine current profiles directory: %w", err)
 	}
-	return "/etc/plonkr", nil
+	return dir, nil
 }
 
 // DefaultLogDir returns the configured or platform-default log directory.

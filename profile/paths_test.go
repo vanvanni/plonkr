@@ -33,20 +33,18 @@ func TestDefaultDirectories(t *testing.T) {
 	unsetEnv(t, "PLONK_PROFILES_DIR")
 	unsetEnv(t, "PLONK_LOG_DIR")
 	base := t.TempDir()
+	t.Chdir(base)
+	checkDirectory(t, DefaultProfilesDir, base)
 	if runtime.GOOS == "windows" {
-		t.Setenv("ProgramData", base)
 		t.Setenv("LocalAppData", base)
-		checkDirectory(t, DefaultProfilesDir, filepath.Join(base, "plonkr"))
 		checkDirectory(t, DefaultLogDir, filepath.Join(base, "plonkr", "logs"))
 		for _, value := range []string{"relative", ""} {
 			t.Setenv("ProgramData", value)
-			_, err := DefaultProfilesDir()
-			checkError(t, err, "cannot determine ProgramData directory; set PLONK_PROFILES_DIR")
+			checkDirectory(t, DefaultProfilesDir, base)
 		}
 		return
 	}
 
-	checkDirectory(t, DefaultProfilesDir, "/etc/plonkr")
 	t.Setenv("XDG_STATE_HOME", base)
 	checkDirectory(t, DefaultLogDir, filepath.Join(base, "plonkr", "logs"))
 	t.Setenv("XDG_STATE_HOME", "relative")
