@@ -1,4 +1,4 @@
-# Plonkr CLI (`plonk`) — v2026.11.0-beta.5
+# Plonkr CLI (`plonk`) — v2026.11.0-beta.6
 
 This guide covers the `plonk` command in detail: commands and options, profile
 syntax beyond the basics, execution behavior and edge cases. The
@@ -13,7 +13,7 @@ The CLI is written in Go (`go 1.26.0` module floor).
 - `runner/`: Sequential execution engine, unified step/task/run status model (`pending`, `running`, `completed`, `failed`, `skipped`, `bypassed`, `planned`, `cancelled`), and OpenSSH subprocess transport.
 - `provision/`: Target Linux POSIX shell generators for groups, users, timezone, direct deploy-key installation (`~/.ssh/plonkr-<name>.key`), managed SSH config aliases, repository checkout/verification, systemd unit installation, lock state and waits.
 - `plugin/`: Framework for compiled-in provider plugins (descriptors, typed HCL decoding, object lifecycle, approvals); `plugin/plugintest` holds test helpers for providers.
-- `plugins/`: Registry of compiled-in providers (`plugins.All()`); empty in beta.5.
+- `plugins/`: Registry of compiled-in providers (`plugins.All()`); empty in beta.6.
 - `secret/`: Sensitive value type and output redaction for plans, errors and journals, including a streaming writer that handles credentials split across writes.
 - `posix/`: Shared Linux name, path, shell-quoting and privilege-wrapping primitives.
 - `runlog/`: Private append-only run journal with streaming ANSI/control sanitization and durable summary output.
@@ -195,7 +195,7 @@ task "Install Go" {
 
 ## Waiting steps
 
-Unreleased connection revision: the syntax below supersedes the beta.5 waiting functions.
+Beta.6 connection syntax supersedes the beta.5 waiting functions.
 
 Use `wait("30s")` for a controller-side pause. It checks no condition and works
 in setup, script, flags and snippets. Durations use s, m and h and must total
@@ -278,7 +278,7 @@ attribute across the include graph; conflicting values fail. Definitions have
 run-wide names per provider, while shared includes are still loaded once.
 Arguments may supply non-static attributes. Inline sensitive string attributes
 are hidden in plans, diffs, errors and journals. Uncalled definitions are checked
-structurally but not decoded. The unreleased variables file integration accepts
+structurally but not decoded. The beta.6 variables file integration accepts
 `plonk.NAME` in plugin settings/definitions and unit vars; see below.
 
 Object actions read by identity, create absent objects, accept matching objects,
@@ -408,10 +408,10 @@ and deletes its own VM. Normal `go test ./...` does not launch Multipass.
 See [suite usage, coverage and debugging](acceptance/README.md).
 
 - Verified on Windows (`go1.27.0`, `CGO_ENABLED=0`): `go vet ./...`, `go test -count=1 ./...`, and `GOOS=linux GOARCH=amd64 go vet ./...` + Linux cross-build pass.
-- Verified by the opt-in suite from Windows: Ubuntu 24.04 guest, Go 1.26.0, Linux vet and the full race suite, and the real-SSH acceptance scenario groups (19 groups at beta.4, 2026-11-28). The VM is deleted after results are collected. The dated record is in [acceptance/README.md](acceptance/README.md); no full-suite record has been added for beta.5 yet.
+- Verified by the opt-in suite from Windows: Ubuntu 24.04 guest, Go 1.26.0, Linux vet and the full race suite, and the real-SSH acceptance scenario groups (19 groups at beta.4, 2026-11-28). The VM is deleted after results are collected. The dated record is in [acceptance/README.md](acceptance/README.md); newer runs are recorded there as well.
 - Pending: suite launch from a Linux development host, native Windows OpenSSH transport, and Windows symlink-escape test (requires symlink privilege). The Linux guest covers symlink confinement through the existing package tests. These checks do not constitute a release or broad platform certification.
 
-## Variables file (unreleased)
+## Variables file
 
 Keep local secrets in an uncommitted `.plonkr` next to your profiles. Use
 `plonk.NAME` in plugin attributes and unit vars, and `$PLONK_NAME` in shell
