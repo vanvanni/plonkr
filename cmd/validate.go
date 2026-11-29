@@ -20,6 +20,7 @@ const maxProfileFileSize = 1 << 20
 func newValidateCmd() *cobra.Command {
 	var profilesDir string
 	var arguments []string
+	var plonkFiles []string
 	cmd := &cobra.Command{
 		Use:   "validate PROFILE",
 		Short: "Validate a profile and print its expanded plan",
@@ -47,15 +48,19 @@ func newValidateCmd() *cobra.Command {
 				_, err := fmt.Fprintf(cmd.OutOrStdout(), "Argument contracts checked. Unresolved inputs: %s\nSupply --arg name=value to validate the fully resolved plan.\n", strings.Join(missing, ", "))
 				return err
 			}
-			plan, err := program.Bind(values)
+			plan, err := bindRunVariables(cmd.Context(), program, values, plonkFiles, nil, nil, true, cmd.OutOrStdout())
 			if err != nil {
 				return err
+			}
+			if plan == nil {
+				return nil
 			}
 			defer plan.ClosePlugins()
 			return writePlanSummary(cmd.OutOrStdout(), plan)
 		},
 	}
 	cmd.Flags().StringVar(&profilesDir, "profiles-dir", "", "Directory containing profiles, snippets, and unit files")
+	cmd.Flags().StringArrayVar(&plonkFiles, "plonk-file", nil, "Add a variables file (repeatable)")
 	cmd.Flags().StringArrayVar(&arguments, "arg", nil, "Supply a profile argument as name=value (repeatable)")
 	return cmd
 }
@@ -179,7 +184,7 @@ func writePlanSummary(out io.Writer, plan *profile.Plan) error {
 }
 
 func writePlanSummaryRaw(out io.Writer, plan *profile.Plan) error {
-	name := sanitizeSingleLine(plan.Name)
+	name := sanitizeSingleLine(plan.Secrets.Text(plan.Name))
 	if name == "" {
 		name = "(unnamed)"
 	}
@@ -203,7 +208,7 @@ func writePlanSummaryRaw(out io.Writer, plan *profile.Plan) error {
 		if !task.Lock.IsZero() {
 			suffix += " (lock)"
 		}
-		if _, err := fmt.Fprintf(out, "\n%s %s%s\n", label, sanitizeSingleLine(task.Name), suffix); err != nil {
+		if _, err := fmt.Fprintf(out, "\n%s %s%s\n", label, sanitizeSingleLine(plan.Secrets.Text(task.Name)), suffix); err != nil {
 			return err
 		}
 		for _, step := range task.Steps {
@@ -211,7 +216,7 @@ func writePlanSummaryRaw(out io.Writer, plan *profile.Plan) error {
 			if len(step.Flags) > 0 {
 				flagSuffix = fmt.Sprintf(" [flags: --%s]", strings.Join(step.Flags, ", --"))
 			}
-			if _, err := fmt.Fprintf(out, "  [%s] %s%s\n", step.Phase, sanitizeSingleLine(step.Text), flagSuffix); err != nil {
+			if _, err := fmt.Fprintf(out, "  [%s] %s%s\n", step.Phase, sanitizeSingleLine(plan.Secrets.Text(step.Text)), flagSuffix); err != nil {
 				return err
 			}
 		}

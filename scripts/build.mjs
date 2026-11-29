@@ -2,7 +2,19 @@ import { readdir, readFile, writeFile, stat, mkdir, cp } from 'node:fs/promises'
 import { resolve, dirname, relative, sep } from 'node:path';
 const root = resolve(import.meta.dirname, '..');
 const source = resolve(root, 'docs');
-async function walk(dir) { const entries = await readdir(dir,{withFileTypes:true}); return (await Promise.all(entries.map(e=>e.isDirectory()?walk(resolve(dir,e.name)):resolve(dir,e.name)))).flat(); }
+function privateInput(name) {
+  name = name.toLowerCase();
+  return name === '.plonkr' || name.startsWith('.plonkr.') ||
+    name === '.env' || name.startsWith('.env.') ||
+    name.startsWith('.stfolder') || name.startsWith('.stignore') ||
+    name.startsWith('.stversions') || name.startsWith('.syncthing') ||
+    name.startsWith('~syncthing~') || name.includes('.sync-conflict-');
+}
+async function walk(dir) {
+  const entries = await readdir(dir, {withFileTypes: true});
+  return (await Promise.all(entries.filter(e => !privateInput(e.name))
+    .map(e => e.isDirectory() ? walk(resolve(dir,e.name)) : resolve(dir,e.name)))).flat();
+}
 // Publish only website inputs; docs/design contains editable sources and private build tooling.
 const publicEntries = ['index.html', '404.html', 'guide', 'assets', 'CNAME', '.nojekyll', 'robots.txt', 'sitemap.xml', 'install.sh', 'install.ps1'];
 const files = (await Promise.all(publicEntries.map(async name => {

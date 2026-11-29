@@ -64,7 +64,7 @@ func (e *Executor) executePlugin(ctx context.Context, s profile.Step, out io.Wri
 		}
 		return e.ApprovePlugin(ctx, a)
 	}
-	err := session.Execute(ctx, d.Action, d.Value, d.Absent, e.DryRun, &buffer, target, approve, plugin.Approval{Plugin: s.Plugin, Definition: s.Resource})
+	err := session.Execute(ctx, d.Action, d.Value, d.Absent, e.DryRun, &buffer, target, approve, plugin.Approval{Plugin: s.Plugin, Definition: s.Resource}, d.Sensitive)
 	_, writeErr := io.WriteString(out, e.Plan.Secrets.Text(buffer.String()))
 	if err != nil {
 		if errors.Is(err, context.Canceled) {

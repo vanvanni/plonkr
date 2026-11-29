@@ -104,7 +104,7 @@ var Label = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 var reserved = map[string]bool{}
 
 func init() {
-	for _, n := range []string{"plugin", "name", "include", "arguments", "environment", "configuration", "repository", "unit", "tasks", "task", "lock", "group", "user", "repo", "log", "flag", "run", "wait", "ssh_connect", "wait_ssh", "wait_until", "shellquote", "args", "env"} {
+	for _, n := range []string{"plugin", "name", "include", "arguments", "environment", "configuration", "repository", "unit", "tasks", "task", "lock", "group", "user", "repo", "log", "flag", "run", "wait", "ssh_connect", "wait_ssh", "wait_until", "shellquote", "args", "env", "plonk"} {
 		reserved[n] = true
 	}
 }
@@ -172,7 +172,10 @@ func (s *Session) ResolveSSH(ctx context.Context, action string, value any) (SSH
 	return s.resolveSSH(ctx, action, value)
 }
 
-func (s *Session) Execute(ctx context.Context, action string, value any, absent, dry bool, out io.Writer, target Target, approve func(context.Context, Approval) error, a Approval) error {
+func (s *Session) Execute(ctx context.Context, action string, value any, absent, dry bool, out io.Writer, target Target, approve func(context.Context, Approval) error, a Approval, sensitive ...[]string) error {
+	if len(sensitive) > 0 {
+		ctx = context.WithValue(ctx, sensitiveAttributesKey{}, sensitive[0])
+	}
 	if s == nil || s.closed {
 		return errors.New("plugin session is closed")
 	}
@@ -347,7 +350,7 @@ func NewObject[C, T any](s ObjectSpec[C, T]) Object[C] {
 				suffix := ""
 				for _, attr := range s.Attributes {
 					if attr.Name == c.Attribute {
-						if attr.Sensitive {
+						if attr.Sensitive || slices.Contains(sensitiveAttributes(ctx), attr.Name) {
 							from, to = "(sensitive)", "(sensitive)"
 						}
 						if attr.Replace {
@@ -395,4 +398,11 @@ func NewObject[C, T any](s ObjectSpec[C, T]) Object[C] {
 			}
 			return nil
 		}}}
+}
+
+type sensitiveAttributesKey struct{}
+
+func sensitiveAttributes(ctx context.Context) []string {
+	names, _ := ctx.Value(sensitiveAttributesKey{}).([]string)
+	return names
 }

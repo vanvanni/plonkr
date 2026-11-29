@@ -2,6 +2,7 @@ package provision
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/vanvanni/plonkr/profile"
 )
@@ -21,5 +22,8 @@ chmod 0644 "$tmp"
 mv -fT -- "$tmp" "$destination"
 printf 'Installed unit %s\n' "$destination"
 `
+	if u.Sensitive {
+		script = strings.Replace(script, "chmod 0644", "chmod 0600", 1)
+	}
 	return asRoot(script)
 }
