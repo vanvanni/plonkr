@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -44,7 +45,7 @@ type fakeCall struct {
 }
 
 func runFakeSSH() int {
-	stdin, _ := io.ReadAll(os.Stdin)
+	stdin, _ := fakeSSHInput()
 	call, _ := json.Marshal(fakeCall{Args: os.Args[1:], Stdin: string(stdin)})
 	if path := os.Getenv("PLONK_CMD_CAPTURE"); path != "" {
 		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -85,6 +86,8 @@ type e2e struct {
 // newE2E installs the fake ssh first on PATH and isolates the run log.
 func newE2E(t *testing.T, rules ...fakeRule) *e2e {
 	t.Helper()
+	t.Setenv("PLONK_FILE", "")
+	t.Setenv("PLONK_FILE_DISCOVERY", "")
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -619,6 +622,29 @@ func TestE2EProfileFlagValuesAreBooleans(t *testing.T) {
 		}
 		if got := len(env.calls()); got != wantCalls {
 			t.Errorf("%s: calls = %d, want %d", value, got, wantCalls)
+		}
+	}
+}
+
+func fakeSSHInput() ([]byte, error) {
+	if !strings.Contains(os.Args[len(os.Args)-1], "plonk_relay_input") {
+		return io.ReadAll(os.Stdin)
+	}
+	reader := bufio.NewReader(os.Stdin)
+	var out bytes.Buffer
+	header := true
+	for {
+		line, err := reader.ReadString('\n')
+		out.WriteString(line)
+		if err != nil {
+			return out.Bytes(), err
+		}
+		if header {
+			if line == "\n" {
+				header = false
+			}
+		} else if line == ".\n" {
+			return out.Bytes(), nil
 		}
 	}
 }

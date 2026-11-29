@@ -62,7 +62,7 @@ func Open(dir, host, profileRef string, plan *profile.Plan) (*Log, error) {
 	}
 	l := &Log{
 		Path: file.Name(), file: file, plan: plan, lineStart: true,
-		heading: fmt.Sprintf("plonk · %s · %s", singleLine(host), singleLine(label)),
+		heading: fmt.Sprintf("plonk · %s · %s", singleLine(plan.Secrets.Text(host)), singleLine(plan.Secrets.Text(label))),
 		tasks:   make([]taskProgress, len(plan.Tasks)),
 		stdout:  newCleaner(), stderr: newCleaner(),
 	}
@@ -70,6 +70,9 @@ func Open(dir, host, profileRef string, plan *profile.Plan) (*Log, error) {
 		l.tasks[i].steps = make([]runner.Status, len(task.Steps))
 	}
 	l.line(l.heading)
+	for _, r := range plan.VariableReports {
+		l.line(singleLine(plan.Secrets.Text(r)))
+	}
 	if l.err != nil {
 		return nil, errors.Join(l.err, file.Close())
 	}
@@ -131,7 +134,7 @@ func (l *Log) Event(e runner.Event) (runner.Event, error) {
 	switch e.Kind {
 	case runner.TaskStarted:
 		task.status = runner.StatusRunning
-		l.line(taskLabel(l.plan.Tasks[e.Task]))
+		l.line(l.taskLabel(l.plan.Tasks[e.Task]))
 	case runner.StepStarted:
 		l.stdout.reset()
 		l.stderr.reset()
@@ -243,7 +246,7 @@ func (l *Log) Finish(runErr error, dry bool) error {
 	l.line("")
 	l.write(l.Summary(runErr, dry))
 	if runErr != nil {
-		l.line("Error: " + singleLine(runErr.Error()))
+		l.line("Error: " + singleLine(l.plan.Secrets.Text(runErr.Error())))
 	}
 	return errors.Join(l.err, l.file.Sync(), l.file.Close())
 }
@@ -303,4 +306,9 @@ func (c *cleaner) clean(s string) string {
 func (c *cleaner) reset() {
 	c.parser.Reset()
 	c.cr = false
+}
+
+func (l *Log) taskLabel(task profile.Task) string {
+	task.Name = l.plan.Secrets.Text(task.Name)
+	return taskLabel(task)
 }

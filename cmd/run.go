@@ -25,7 +25,7 @@ func newRunCmd() *cobra.Command {
 		Use:                "run [HOST] PROFILE [flags]",
 		Short:              "Execute a profile, with an SSH host when needed",
 		DisableFlagParsing: true,
-		Long: `Execute an expanded profile. HOST is optional for controller-only profiles.
+		Long: `Execute an expanded profile. Omit HOST for controller-only profiles or profiles with ssh_connect.
 
 Built-in flags:
   --dry-run             Preview without SSH; plugin objects use read-only API calls
@@ -36,6 +36,7 @@ Built-in flags:
   --force               Run tasks even when their lock would bypass them
   --auto-approve        Approve key replacement and destructive plugin actions
   --arg NAME=VALUE      Supply a profile argument (repeatable)
+  --plonk-file PATH     Add a variables file (repeatable)
 
 Profile flags discovered from flag("name", ...) are added dynamically.
 Run "plonk run HOST PROFILE --help" to inspect flags for a specific profile.`,
@@ -100,6 +101,7 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 	var profilesDir string
 	var bypassList []string
 	var argumentOptions []string
+	var plonkFiles []string
 	var program *profile.Program
 	interactiveInput := terminalReader(stdin)
 	if len(programs) > 0 {
@@ -123,6 +125,7 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 	runCmd.Flags().BoolVar(&force, "force", false, "Run tasks even when their lock would bypass them")
 	runCmd.Flags().StringVar(&profilesDir, "profiles-dir", "", "Override the profiles base directory")
 	runCmd.Flags().StringArrayVar(&bypassList, "bypass", nil, "Bypass a named task (repeatable, case-sensitive)")
+	runCmd.Flags().StringArrayVar(&plonkFiles, "plonk-file", nil, "Add a variables file (repeatable)")
 	runCmd.Flags().StringArrayVar(&argumentOptions, "arg", nil, "Supply a profile argument as name=value (repeatable)")
 
 	flagNames := plan.FlagNames()
@@ -133,7 +136,15 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 		runCmd.Flags().Bool(name, false, `Enable steps gated by flag("`+name+`", ...)`)
 	}
 
-	runCmd.RunE = func(cmd *cobra.Command, _ []string) error {
+	runCmd.RunE = func(cmd *cobra.Command, _ []string) (result error) {
+		enabled := make(map[string]bool, len(flagNames))
+		for _, name := range flagNames {
+			enabled[name], _ = cmd.Flags().GetBool(name)
+		}
+		selectedBypass := map[string]bool{}
+		for _, name := range bypassList {
+			selectedBypass[name] = true
+		}
 		if program != nil {
 			values, err := parseArgumentOptions(program, argumentOptions)
 			if err != nil {
@@ -147,21 +158,31 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 			stdin = input
 			// Prompts finish before the execution UI. A buffered input is also kept
 			// for --tty so a prompt cannot discard subsequent input.
-			plan, err = program.Bind(values)
+			plan, err = bindRunVariables(cmd.Context(), program, values, plonkFiles, enabled, selectedBypass, dryRun, stdout)
 			if err != nil {
 				return fmt.Errorf("preflight: %w; no SSH connection was made", err)
 			}
 		}
+		if plan == nil {
+			return nil
+		}
 		defer plan.ClosePlugins()
+		defer func() {
+			if result != nil {
+				result = redactedError{error: result, text: plan.Secrets.Text(result.Error())}
+			}
+		}()
+		if err := plan.CheckVariables(enabled, selectedBypass, tty); err != nil {
+			return err
+		}
 		if host == "" && plan.NeedsTarget() {
 			return errors.New("this profile needs an SSH target; use plonk run HOST PROFILE")
 		}
-		enabled := make(map[string]bool, len(flagNames))
-		for _, name := range flagNames {
-			enabled[name], _ = cmd.Flags().GetBool(name)
-		}
 		bypassTasks, err := validateBypassTasks(plan, bypassList)
 		if err != nil {
+			return err
+		}
+		if err := plan.ValidateConnection(enabled, bypassTasks); err != nil {
 			return err
 		}
 
@@ -232,7 +253,7 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 			Flags:         enabled,
 			BypassTasks:   bypassTasks,
 			Force:         force,
-			Locks:         executor,
+			Locks:         &executor,
 		}
 
 		work := func(parent context.Context, emit func(runner.Event)) error {

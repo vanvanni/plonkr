@@ -139,7 +139,7 @@ func (d *Decoder) Secret(name string) secret.Value {
 	}
 	s := secret.New(v.AsString())
 	if d.redactor != nil {
-		d.redactor.Add(s)
+		d.redactor.AddForms(s)
 	}
 	return s
 }

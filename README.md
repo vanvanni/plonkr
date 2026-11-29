@@ -29,7 +29,7 @@
 
 Plonkr automates the setup work that comes after creating a machine. Describe users, groups, repositories and ordered tasks in a profile, then run it against a host you can already reach over SSH. The command is **plonk**.
 
-**Beta — no stable release yet.** The current version is **2026.11.0-beta.5**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
+**Beta — no stable release yet.** The current version is **2026.11.0-beta.6**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
 
 ## What you can do
 
@@ -41,13 +41,16 @@ Plonkr automates the setup work that comes after creating a machine. Describe us
 - Preview a plan before connecting, enable profile-defined flags, or bypass selected tasks.
 - Add a `lock` to a task so it is bypassed when a path already exists or a command's result is unchanged since the last completed run (`--force` overrides).
 - Follow completed, failed, skipped and bypassed work in terminal output and saved logs.
-- Pause on the controller or wait for SSH and remote readiness commands with bounded, cancellable waits.
+- Pause on the controller and select an SSH target at runtime with bounded, cancellable connection retries.
 
-Beta.5 also includes the internal [plugin framework](CLI.md#plugins-framework).
-No provider ships yet; Proxmox and `.plonkr` integration remain proposals.
+Beta.6 includes the internal [plugin framework](CLI.md#plugins-framework).
+No provider ships yet; Proxmox remains a proposal. Beta.6
+also implements the [`.plonkr` variables file](docs/guide/variables.html).
 Controller-only profiles can use `plonk run PROFILE` without an SSH host.
+Beta.6 includes the `ssh_connect` interface for runtime
+targets; see [connection syntax and migration](CLI.md#waiting-steps).
 
-Plonkr runs through your OpenSSH client and requires no agent on the target. Managed operations target Linux; systemd operations require systemd. Windows and Linux controller builds are available from source. Real SSH acceptance has been exercised with a Linux controller in a disposable Ubuntu 24.04 VM; native Windows SSH transport remains unverified.
+Plonkr runs through your OpenSSH client and requires no agent on the target. Managed operations target Linux; systemd operations require systemd. Linux and Windows controller builds ship as release archives and can also be built from source. Real SSH acceptance has been exercised with a Linux controller in a disposable Ubuntu 24.04 VM; native Windows SSH transport remains unverified.
 
 ## Install
 
@@ -118,7 +121,7 @@ execution starts.
 
 ## Profiles and repository keys
 
-Named profiles live in `/etc/plonkr/` on Linux or `%ProgramData%\plonkr\` on Windows. Set `PLONK_PROFILES_DIR` or pass `--profiles-dir` to use another directory. Includes, snippets and templates load with the selected profile. Every profile key is listed in the [profile reference](https://plonkr.dev/guide/reference.html).
+Named profiles load from your current working directory on Linux and Windows. Keep separate setups in separate directories and run `plonk` from the one you want. Set `PLONK_PROFILES_DIR` or pass `--profiles-dir` to use another directory. Includes, snippets and templates load with the selected profile. Every profile key is listed in the [profile reference](https://plonkr.dev/guide/reference.html).
 
 Repository keys reference an absolute file path on your controller. Plonkr preserves that file's bytes and installs a private copy directly as `~/.ssh/plonkr-REPOSITORY.key` for the target user. A different existing key triggers a warning and an approval prompt. `--auto-approve` allows unattended replacement; identical keys do not prompt. The beta requires unencrypted keys.
 
@@ -153,7 +156,7 @@ The website and public docs live in `docs/`. Use `npm run check` to validate the
 
 ## Releases
 
-Plonkr uses CalVer: `YYYY.MM.PATCH`, with candidate versions such as `2026.11.0-beta.5`. Development happens on `develop`, candidates on `prerelease`, and stable releases on `main`. See [branches and release rules](BRANCHES.md).
+Plonkr uses CalVer: `YYYY.MM.PATCH`, with candidate versions such as `2026.11.0-beta.6`. Development happens on `develop`, candidates on `prerelease`, and stable releases on `main`. See [branches and release rules](BRANCHES.md).
 
 ## License
 

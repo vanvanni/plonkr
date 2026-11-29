@@ -23,16 +23,15 @@ const (
 type Op string
 
 const (
-	OpShell     Op = ""
-	OpGroup     Op = "group"
-	OpUser      Op = "user"
-	OpTimezone  Op = "timezone"
-	OpRepo      Op = "repo"
-	OpUnit      Op = "unit"
-	OpLog       Op = "log"
-	OpWait      Op = "wait"
-	OpWaitSSH   Op = "wait_ssh"
-	OpWaitUntil Op = "wait_until"
+	OpShell      Op = ""
+	OpGroup      Op = "group"
+	OpUser       Op = "user"
+	OpTimezone   Op = "timezone"
+	OpRepo       Op = "repo"
+	OpUnit       Op = "unit"
+	OpLog        Op = "log"
+	OpWait       Op = "wait"
+	OpSSHConnect Op = "ssh_connect"
 )
 
 // String returns a human-readable operation name.
@@ -45,16 +44,16 @@ func (o Op) String() string {
 
 // Step is one compiled action inside a task.
 type Step struct {
-	Plugin   string
-	Phase    Phase
-	Op       Op
-	Text     string
-	Resource string
-	Flags    []string
-	Color    string // Local presentation color for OpLog steps only.
-	Duration time.Duration
-	Interval time.Duration
-	Command  string // Remote readiness command for OpWaitUntil.
+	Plugin     string
+	Phase      Phase
+	Op         Op
+	Text       string
+	Resource   string
+	Flags      []string
+	Color      string // Local presentation color for OpLog steps only.
+	Duration   time.Duration
+	Interval   time.Duration
+	Connection *SSHConnect // Only for OpSSHConnect.
 }
 
 // MissingFlags returns any required flags not enabled in enabled.
@@ -110,22 +109,26 @@ type Repository struct {
 
 // Unit describes a rendered systemd unit file to be installed on the target.
 type Unit struct {
-	Name    string
-	Content string
+	Sensitive bool
+	Variables []string
+	Name      string
+	Content   string
 }
 
 // Plan is the validated, fully expanded execution plan for a profile.
 type Plan struct {
-	Definitions    map[string]map[string]Definition
-	PluginSessions map[string]*plugin.Session
-	Secrets        *secret.Redactor
-	Name           string
-	Timezone       string
-	Groups         map[string]Group
-	Users          map[string]User
-	Repositories   map[string]Repository
-	Units          map[string]Unit
-	Tasks          []Task
+	Variables       map[string]secret.Value
+	VariableReports []string
+	Definitions     map[string]map[string]Definition
+	PluginSessions  map[string]*plugin.Session
+	Secrets         *secret.Redactor
+	Name            string
+	Timezone        string
+	Groups          map[string]Group
+	Users           map[string]User
+	Repositories    map[string]Repository
+	Units           map[string]Unit
+	Tasks           []Task
 }
 
 // FlagNames returns the sorted set of unique profile flags referenced by steps in the plan.

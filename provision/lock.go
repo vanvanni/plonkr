@@ -54,7 +54,10 @@ type lockObservation struct {
 // CheckLock implements runner.Locker. A task is held (ignored) only when every
 // directive holds: all exists paths are present and the eval results equal the
 // ones recorded after the previous completed run. A missing record never holds.
-func (e Executor) CheckLock(ctx context.Context, task profile.Task) (bool, string, error) {
+func (e *Executor) CheckLock(ctx context.Context, task profile.Task) (bool, string, error) {
+	if err := e.requireSSH(); err != nil {
+		return false, "", err
+	}
 	lock := task.Lock
 	obs, err := e.probeLock(ctx, lock.Exists, lock.Eval)
 	if err != nil {
@@ -83,7 +86,10 @@ func (e Executor) CheckLock(ctx context.Context, task profile.Task) (bool, strin
 // RecordLock implements runner.Locker. The eval commands run again after the
 // task succeeded, so the stored state is the one the task produced, not the
 // one that made it run. exists directives keep no state.
-func (e Executor) RecordLock(ctx context.Context, task profile.Task) error {
+func (e *Executor) RecordLock(ctx context.Context, task profile.Task) error {
+	if err := e.requireSSH(); err != nil {
+		return err
+	}
 	lock := task.Lock
 	if len(lock.Eval) == 0 {
 		return nil
@@ -110,15 +116,38 @@ func (e Executor) RecordLock(ctx context.Context, task profile.Task) error {
 	return nil
 }
 
-func (e Executor) probeLock(ctx context.Context, exists, eval []string) (lockObservation, error) {
+func (e *Executor) probeLock(ctx context.Context, exists, eval []string) (lockObservation, error) {
+	if len(eval) < 2 || len(profile.EnvironmentNames(strings.Join(eval, "\n"))) == 0 {
+		return e.probeLockOnce(ctx, exists, eval)
+	}
+	obs := lockObservation{ExistsAll: true}
+	if len(exists) > 0 {
+		var err error
+		obs, err = e.probeLockOnce(ctx, exists, nil)
+		if err != nil || !obs.ExistsAll {
+			return obs, err
+		}
+	}
+	for _, command := range eval {
+		one, err := e.probeLockOnce(ctx, nil, []string{command})
+		if err != nil {
+			return lockObservation{}, err
+		}
+		obs.Eval = append(obs.Eval, one.Eval...)
+	}
+	return obs, nil
+}
+
+func (e *Executor) probeLockOnce(ctx context.Context, exists, eval []string) (lockObservation, error) {
 	var stdout, stderr bytes.Buffer
-	if err := e.SSH.ExecuteInput(ctx, lockProbeScript(exists, eval), nil, &stdout, &stderr); err != nil {
+	ssh := e.variableSSH(strings.Join(eval, "\n"))
+	if err := ssh.ExecuteInput(ctx, lockProbeScript(exists, eval), nil, &stdout, &stderr); err != nil {
 		return lockObservation{}, fmt.Errorf("probe lock: %w%s", err, remoteDetail(&stderr))
 	}
 	return parseLockProbe(stdout.String(), len(exists), len(eval))
 }
 
-func (e Executor) readLockState(ctx context.Context) (lockState, error) {
+func (e *Executor) readLockState(ctx context.Context) (lockState, error) {
 	if e.Plan == nil {
 		return lockState{}, errNoPlan
 	}
@@ -129,7 +158,7 @@ func (e Executor) readLockState(ctx context.Context) (lockState, error) {
 	return parseLockState(stdout.Bytes(), e.Plan.Name)
 }
 
-func (e Executor) stateDir() string {
+func (e *Executor) stateDir() string {
 	if e.StateDir != "" {
 		return e.StateDir
 	}

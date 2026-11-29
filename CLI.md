@@ -1,89 +1,28 @@
-# Plonkr CLI (`plonk`) — v2026.11.0-beta.5
+# Plonkr CLI (`plonk`) — v2026.11.0-beta.6
 
-## Plugins (framework)
-
-Beta.5 adds the internal framework for first-party, compiled-in integrations.
-**No provider is included yet.** Proxmox and the `.plonkr` environment file
-remain separate proposed features; their example profiles are not runnable.
-
-Providers register a typed descriptor in `plugins.All()`. Profiles load them
-with `plugin "provider" { ... }`, declare `provider "label" { action = "object" ... }`,
-and call `provider("label", ...)` in `setup`. Settings merge attribute by
-attribute across the include graph; conflicting values fail. Definitions have
-run-wide names per provider, while shared includes are still loaded once.
-Arguments may supply non-static attributes. Inline sensitive string attributes
-are hidden in plans, diffs, errors and journals. Uncalled definitions are checked
-structurally but not decoded. `.plonkr`/`env.*` resolution is not included.
-
-Object actions read by identity, create absent objects, accept matching objects,
-update mutable differences, or replace when an immutable attribute changes.
-`ensure = "absent"` explicitly deletes an object; removing a definition does
-nothing. Deletion, replacement and destructive operations require default-no
-terminal approval or `--auto-approve`. Identity mismatches fail without changes.
-A replacement deletes before creating; a failed creation leaves the object absent.
-There is no state file, orphan cleanup or rollback.
-
-`validate` stays fully offline. `--dry-run` may connect to a provider API to
-read objects and compare them, but never mutates objects, prompts for destructive
-approval or uses target SSH. Operation actions are only planned. Bypassed or
-flag-disabled steps do not connect. Successfully connected clients close even
-on failure or cancellation. Plugin runs use plain output to keep approvals
-visible. Plugin calls buffer up to 1 MiB of output before redaction (and flush
-their sanitized diff before approval). Core SSH output streams through a
-redactor that handles credentials split across writes.
-
-`plonk run PROFILE [flags]` is accepted for controller-only profiles (plugin,
-`wait` and `log` steps). Any SSH operation or task lock still requires
-`plonk run HOST PROFILE`, including disabled steps. A plugin attempting target
-work without HOST fails; during dry-run its target handle always refuses SSH.
-
-The offline plugin tests exercise lifecycle branches with a fake HTTP API;
-there is no claim of live Proxmox verification. `plugin/plugintest` provides HCL
-decoding, target recording and approval recording helpers for future providers.
-
-## Waiting steps
-
-Use `wait("30s")` for a controller-side pause, `wait_ssh("2m")` to wait for
-an SSH login, and `wait_until("curl -fsS http://localhost:8080/health", "1m", "2s")`
-to retry a remote command until it exits zero. Each is one step, allowed in
-`setup` and `script`, inside `flag()` and in snippet commands. Commands run
-as the SSH login user with `sh -ec`; use `shellquote()` for argument values.
-
-Durations use Go `s`, `m` and `h` syntax and must total whole seconds between
-1 second and 1 hour. Retry intervals default to `5s` and must not exceed the
-timeout; specify a shorter interval explicitly for timeouts below 5 seconds.
-`args.*` values are checked during binding before any SSH connection.
-
-Retries start immediately and continue at the interval without overlapping.
-Each attempt is bounded by the remaining timeout, with SSH ConnectTimeout at
-most 10 seconds. Probes always disable PTY allocation and use BatchMode=yes,
-even with `--tty`. Connection and authentication failures retry; host-key
-verification failures stop immediately. The existing OpenSSH host-key policy
-is preserved: verify new machine identities and consider
-`StrictHostKeyChecking accept-new` for trusted lab addresses; for a verified
-recreated host remove its stale entry with `ssh-keygen -R HOST`.
-
-Output and the journal report changed failure reasons and a success summary;
-timeouts include the last reason. The TUI displays elapsed time. Ctrl+C cancels
-waits and in-flight probes. Dry runs mark waits planned without sleeping or
-connecting; flags, bypass and task locks apply normally.
-
-The `plonkr/` repository root implements the initial v2026.11.0 development CLI for **Plonkr** (`plonk`) in Go (`go 1.26.0` module floor).
+This guide covers the `plonk` command in detail: commands and options, profile
+syntax beyond the basics, execution behavior and edge cases. The
+[profile reference](https://plonkr.dev/guide/reference.html) lists every profile key.
+The CLI is written in Go (`go 1.26.0` module floor).
 
 ## Package layout
 
 - `main.go`: CLI entry point wiring signal cancellation and exit-code mapping.
-- `cmd/`: Cobra commands (`run`, `validate`, `version`), dynamic profile flag discovery, and cross-platform deploy-key preflight (`ReadKeySource`).
-- `profile/`: HCL v2 parser, `configuration` (`groups`, `users`, `timezone`), strict `setup`/`script` task phase separation, `include` chaining, snippet expansion, `os.Root`-confined unit template rendering, and default profile/log path resolution.
+- `cmd/`: Cobra commands (`run`, `validate`, `version`), dynamic profile flag discovery, argument collection, approval prompts and cross-platform deploy-key preflight (`ReadKeySource`).
+- `profile/`: HCL v2 parser, `configuration` (`groups`, `users`, `timezone`), strict `setup`/`script` task phase separation, `include` chaining, snippet expansion, arguments, task locks, waiting steps, plugin blocks, `os.Root`-confined unit template rendering, and default profile/log path resolution.
 - `runner/`: Sequential execution engine, unified step/task/run status model (`pending`, `running`, `completed`, `failed`, `skipped`, `bypassed`, `planned`, `cancelled`), and OpenSSH subprocess transport.
-- `provision/`: Target Linux POSIX shell generators for groups, users, timezone, direct deploy-key installation (`~/.ssh/plonkr-<name>.key`), repository checkout/verification, and systemd unit installation.
+- `provision/`: Target Linux POSIX shell generators for groups, users, timezone, direct deploy-key installation (`~/.ssh/plonkr-<name>.key`), managed SSH config aliases, repository checkout/verification, systemd unit installation, lock state and waits.
+- `plugin/`: Framework for compiled-in provider plugins (descriptors, typed HCL decoding, object lifecycle, approvals); `plugin/plugintest` holds test helpers for providers.
+- `plugins/`: Registry of compiled-in providers (`plugins.All()`); empty in beta.6.
+- `secret/`: Sensitive value type and output redaction for plans, errors and journals, including a streaming writer that handles credentials split across writes.
+- `posix/`: Shared Linux name, path, shell-quoting and privilege-wrapping primitives.
 - `runlog/`: Private append-only run journal with streaming ANSI/control sanitization and durable summary output.
 - `ui/`: Bubble Tea live terminal screen using the Pegs palette and unified status indicators.
 - `examples/`: Validated sample profiles (`minimal.hcl`, `app-machine.hcl`, `arguments.hcl`), snippets, and systemd unit template.
 
 ## Usage
 
-Build and run checks from the `plonkr/` repository root:
+Build and run checks from the repository root:
 
 ```sh
 go build -o plonk .
@@ -94,18 +33,33 @@ go test -count=1 ./...
 Commands:
 
 - `plonk version` — print the CLI build version.
-- `plonk validate PROFILE [--profiles-dir DIR]` — parse, validate, and preview the expanded plan without SSH.
+- `plonk validate PROFILE [--profiles-dir DIR] [--arg NAME=VALUE ...]` — parse, validate, and preview the expanded plan without SSH. Fully offline, including plugin steps.
   With unresolved required arguments, checks argument contracts and lists missing inputs instead of printing a resolved plan. Supply repeatable `--arg name=value` to resolve them. Never prompts.
-- `plonk run HOST PROFILE [flags]` — execute a profile over OpenSSH.
-  - `--dry-run` — preview planned, skipped, and bypassed steps without SSH or reading deploy keys.
-  - `--arg NAME=VALUE` — supply a typed profile input (repeatable). Otherwise a terminal run asks all profile questions before execution; unattended runs use defaults or fail for missing inputs. `--auto-approve` does not answer argument questions.
-  - `--bypass NAME` — bypass a named task (repeatable, case-sensitive exact match; validated against the loaded plan).
-  - `--force` — run tasks even when their `lock` would bypass them; their lock state is still recorded afterwards. An explicit bypass still wins.
-  - `--profiles-dir DIR` — override the profiles base directory.
-  - `--no-tui` — force plain streaming output instead of the Bubble Tea screen.
-  - `--auto-approve` — replace differing target deploy keys without an approval prompt. The warning is still printed. Without this flag, differing keys require `y`/`yes` in a terminal; declining or running unattended leaves the old key untouched. Runs using deploy keys use plain output so warnings and prompts remain visible.
-  - `--tty` — allocate a remote PTY for interactive prompts (disables TUI; managed actions still use noninteractive `sudo`/`runuser`).
-  - Dynamic profile flags discovered from `flag("name", ...)` are registered automatically; inspect them with `plonk run HOST PROFILE --help`.
+- `plonk run HOST PROFILE [flags]` — execute a profile over OpenSSH. `HOST` is an SSH alias or `user@host`.
+- `plonk run PROFILE [flags]` — execute a controller-only profile or let `ssh_connect` select its host at runtime. See [Plugins](#plugins-framework).
+
+`plonk run` flags:
+
+- `--dry-run` — preview planned, skipped, and bypassed steps without SSH or reading deploy keys. Plugin object steps may read their provider API to show differences, but never change objects.
+- `--arg NAME=VALUE` — supply a typed profile input (repeatable). Otherwise a terminal run asks all profile questions before execution; unattended runs use defaults or fail for missing inputs. `--auto-approve` does not answer argument questions.
+- `--bypass NAME` — bypass a named task (repeatable, case-sensitive exact match; validated against the loaded plan).
+- `--force` — run tasks even when their `lock` would bypass them; their lock state is still recorded afterwards. An explicit bypass still wins.
+- `--profiles-dir DIR` — override the profiles base directory.
+- `--no-tui` — force plain streaming output instead of the Bubble Tea screen.
+- `--auto-approve` — approve differing target deploy keys and destructive plugin actions (delete, replace) without a prompt. Key warnings are still printed. Without this flag, they require `y`/`yes` in a terminal; declining or running unattended leaves the old key or object untouched. Runs using deploy keys or plugins use plain output so warnings and prompts remain visible.
+- `--tty` — allocate a remote PTY for interactive prompts (disables TUI; managed actions still use noninteractive `sudo`/`runuser`; wait probes never use a PTY).
+- Dynamic profile flags discovered from `flag("name", ...)` are registered automatically; inspect them with `plonk run HOST PROFILE --help`.
+
+Step functions, by task phase:
+
+- `setup`: `group("NAME")`, `user("NAME")`, `repo("LABEL")`, `unit("NAME")` and plugin calls such as `provider("label", ...)`.
+- `script` (and snippet `commands`): shell command strings and `run("snippet", ...)`.
+- Both: `flag("NAME", STEP, ...)`, `log("MESSAGE", "COLOR")`, `wait()`. Use a dedicated task with `ssh_connect { ... }` to select an SSH target.
+
+`log()` prints a local message as its own step; the optional color is one of
+`default`, `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`
+or `gray`. `shellquote(value)` quotes a value as one complete POSIX shell argument
+anywhere a value expression is allowed.
 
 ## Arguments
 
@@ -211,8 +165,8 @@ own questions. Do not mix include blocks with `include = [...]` in one profile.
 Duplicate include names are rejected. A shared included profile is merged once
 when its effective inputs match; conflicting inputs fail before SSH.
 
-Verified on Ubuntu 24.04 with Go 1.26.0: the 17-group Multipass suite and Linux
-race tests pass, including real terminal retries/defaults/cancellation, TUI
+Verified on Ubuntu 24.04 with Go 1.26.0 by the Multipass suite and Linux
+race tests, including real terminal retries/defaults/cancellation, TUI
 startup after questions and literal shell quoting. Native Windows console
 interaction and SSH transport remain unverified.
 
@@ -239,9 +193,150 @@ task "Install Go" {
 - `--dry-run` never connects, so planned steps only note that the lock is evaluated when the task runs.
 - A probe or state-write failure fails the task and stops the run, like any other step failure.
 
+## Waiting steps
+
+Beta.6 connection syntax supersedes the beta.5 waiting functions.
+
+Use `wait("30s")` for a controller-side pause. It checks no condition and works
+in setup, script, flags and snippets. Durations use s, m and h and must total
+whole seconds from 1 second to 1 hour.
+
+Use a dedicated connection task to select the SSH target during execution:
+
+```hcl
+tasks {
+  task "Connect" {
+    order = 10
+    ssh_connect {
+      host    = "web"
+      user    = "ubuntu"
+      timeout = "3m"
+    }
+  }
+  task "Configure" {
+    order  = 20
+    script = ["id"]
+  }
+}
+```
+
+Run it with `plonk run PROFILE`; no HOST placeholder is needed.
+`host` accepts an SSH alias, hostname or address. `user` is optional and
+otherwise follows OpenSSH configuration; do not also put a user in `host`.
+OpenSSH configuration supplies identity files, ports and host-key policy.
+Settings may use `args.*` and are checked before execution.
+
+Exactly one of `host` or `source` is required. `source = "provider.definition"`
+asks that provider to discover the named machine's SSH address at runtime.
+The optional `user` overrides a discovered login user. Discovery is read-only
+and shares the connection timeout; creation/start operations belong in earlier
+plugin tasks. **No provider ships yet**; provider sources require a future
+compiled-in provider supporting SSH discovery. There is no implicit selection
+of the previous plugin's machine.
+
+`timeout` defaults to `"3m"`, using the same 1s–1h limits as wait. It is a
+maximum retry time, not a fixed delay; the step completes as soon as login
+succeeds. Attempts start immediately, then every 5 seconds (or the timeout
+when shorter), without overlapping. Each probe is bounded by the remaining
+time, with SSH ConnectTimeout at most 10 seconds. Probes always disable PTYs
+and use BatchMode=yes, even with `--tty`. Connection, discovery and
+authentication failures retry. Host-key verification failures stop immediately.
+Verify identities before using `StrictHostKeyChecking accept-new` for trusted
+new lab addresses or removing a verified stale key with `ssh-keygen -R HOST`.
+Plonkr preserves the existing host-key policy.
+
+Only one `ssh_connect` is allowed per expanded run. Its task cannot contain
+setup, script or a lock. Controller waits, logs and plugin calls may precede
+it; SSH work and locks before it are validation errors. All automatic
+Configuration tasks, including included profiles' configuration, run immediately
+after connection. Subsequent SSH operations and locks use the selected target.
+Bypassing the connection while SSH work is enabled fails before external work.
+If HOST is also supplied, the explicit block selects the target; HOST is not
+used before it. Existing HOST-based profiles without this block keep their
+execution behavior.
+
+Output and the journal report changed failure reasons, the success summary and
+the selected target. Timeouts include the last reason. The TUI shows elapsed
+time. Ctrl+C cancels waits and probes. Dry runs show the connection as planned
+without discovery or SSH; plugin steps may still perform their normal read-only
+API preview.
+
+**Compatibility change:** `wait_ssh()` and `wait_until()` have been removed.
+Replace `wait_ssh()` with an explicit `ssh_connect` task. Remote readiness
+checks can be written as ordinary shell scripts when needed.
+
+## Plugins (framework)
+
+Beta.5 adds the internal framework for first-party, compiled-in integrations.
+**No provider is included yet.** Proxmox and the `.plonkr` environment file
+remain separate proposed features; no example profile uses them yet.
+
+Providers register a typed descriptor in `plugins.All()`. Profiles load them
+with `plugin "provider" { ... }`, declare `provider "label" { action = "object" ... }`,
+and call `provider("label", ...)` in `setup`. Settings merge attribute by
+attribute across the include graph; conflicting values fail. Definitions have
+run-wide names per provider, while shared includes are still loaded once.
+Arguments may supply non-static attributes. Inline sensitive string attributes
+are hidden in plans, diffs, errors and journals. Uncalled definitions are checked
+structurally but not decoded. The beta.6 variables file integration accepts
+`plonk.NAME` in plugin settings/definitions and unit vars; see below.
+
+Object actions read by identity, create absent objects, accept matching objects,
+update mutable differences, or replace when an immutable attribute changes.
+`ensure = "absent"` explicitly deletes an object; removing a definition does
+nothing. Deletion, replacement and destructive operations require default-no
+terminal approval or `--auto-approve`. Identity mismatches fail without changes.
+A replacement deletes before creating; a failed creation leaves the object absent.
+There is no state file, orphan cleanup or rollback.
+
+`validate` stays fully offline. `--dry-run` may connect to a provider API to
+read objects and compare them, but never mutates objects, prompts for destructive
+approval or uses target SSH. Operation actions are only planned. Bypassed or
+flag-disabled steps do not connect. Successfully connected clients close even
+on failure or cancellation. Plugin runs use plain output to keep approvals
+visible. Plugin calls buffer up to 1 MiB of output before redaction (and flush
+their sanitized diff before approval). Core SSH output streams through a
+redactor that handles credentials split across writes.
+
+`plonk run PROFILE [flags]` is accepted for controller-only profiles and profiles
+with `ssh_connect`. Other SSH operations or locks require HOST when no connection
+block exists, including disabled work. Before an explicit connection succeeds,
+a plugin target handle refuses SSH; dry-run target handles always refuse SSH.
+
+The offline plugin tests exercise lifecycle branches with a fake HTTP API;
+there is no claim of live Proxmox verification. `plugin/plugintest` provides HCL
+decoding, target recording and approval recording helpers for future providers.
+
+## Profile names and paths
+
+Profiles load their required `include` profiles, referenced snippets and unit
+templates before any remote execution. Names such as `web` and `proxmox/lab`
+resolve from `--profiles-dir`, then `PLONK_PROFILES_DIR`, then the current working directory.
+Each `/`-separated segment uses letters, digits, `_` and `-`, starting with a
+letter, digit or `_`. Names have at most 255 bytes and eight segments; the first
+segment cannot be `snippets` or `files`. Empty, hidden and traversal segments and
+backslashes are invalid. `.hcl` is implied. The default display name is the full
+reference, such as `proxmox/lab`; an explicit `name` still overrides it.
+
+An absolute reference, a reference containing `\`, one ending in `.hcl`, or one
+starting with `./` or `../` is a file path. Paths always load that file, even with
+`--profiles-dir`; there is no fallback for a missing `web.hcl`. Use `web` to look
+up a named profile. Use `./proxmox/lab` for an extensionless relative file path.
+This changes the earlier treatment of slash-containing extensionless references
+and bare `.hcl` lookup.
+
+Includes always resolve from the selected profiles root, never the including
+file's subfolder: `include = ["shared/base"]` and `include "shared/base" {}` both
+load `<profiles>/shared/base.hcl`. Snippets stay flat in `snippets/`, and templates
+stay in `files/` beneath that root. Reads remain confined with `os.Root`.
+When selecting by explicit path, the file's directory is the default base;
+`--profiles-dir` overrides that base for dependencies. Prefer names for subfolder
+profiles, or provide `--profiles-dir` alongside a path. Unrelated profiles are
+not executed.
+
 ## Profile storage & deploy keys
 
-- **Profiles directory**: `PLONK_PROFILES_DIR` when set (must be absolute); otherwise `%ProgramData%\plonkr\` on Windows and `/etc/plonkr/` on Unix.
+- **Profiles directory**: `PLONK_PROFILES_DIR` when set (must be absolute); otherwise the current working directory on every platform. There is no parent-directory search and no automatic directory creation.
 - **Run logs**: `PLONK_LOG_DIR` when set (must be absolute); otherwise user cache (`plonkr\logs`) on Windows and `$XDG_STATE_HOME/plonkr/logs` (or `~/.local/state/plonkr/logs`) on Unix.
 - **Repository SSH keys**: Direct local file path only (the PoC key store has been removed). Unencrypted deploy keys are validated locally without modifying file bytes and copied to `$HOME/.ssh/plonkr-<name>.key` (`0600`) with SHA-256 and conflict checks. OpenSSH-format keys must use LF line endings and end with a newline; `plonk` rejects CRLF or newline-less key files locally with a clear message instead of letting the target fail with `error in libcrypto`. The file is never rewritten.
 - **Checkout directory**: when the checkout path does not exist and the repository user cannot create it (for example `/srv/app` under a root-owned `/srv`), `plonk` creates the directory for that user first, provided the SSH login is root or has passwordless sudo. An empty existing directory is accepted as a clone target. A non-empty directory that is not the expected repository is still refused.
@@ -250,31 +345,7 @@ task "Install Go" {
 
 Note: if `ssh` connects as a non-root user different from `repository.user`, stdin passes through `sudo -n -H -u`, so connecting directly as `root` or `repository.user` avoids target sudo input logging.
 
-## Decided behavior and edge cases
-
-These behaviors are decided, documented here and pinned by tests (`profile/edge_test.go`, `cmd/e2e_test.go`, `provision/edge_test.go` and the property test in `runner/property_test.go`).
-
-- **Includes merge once.** A profile reached by several include paths (a shared base included by two parents) is merged where it is first reached, depth first in listed order, and counts once against the step limit. Listing the same profile twice in one `include` list is a validation error. Locked tasks in a shared profile are therefore valid.
-- **Reserved flag names.** `flag("NAME", ...)` rejects the built-in option names `help`, `tty`, `dry-run`, `no-tui`, `profiles-dir`, `bypass`, `version`, `auto-approve`, `force` and `arg` when the profile loads. A test compares this list with the options `plonk run --help` shows, so a new built-in option cannot be added without reserving it.
-- **`key` is for SSH URLs only.** A repository with an `https://` URL and a `key` is rejected at load time instead of copying a private key that is never used.
-- **Task names.** Names need not be unique, except that locked tasks must be (state is keyed by name). `--bypass NAME` bypasses every task with that exact, case-sensitive name.
-- **Lock results.** An `eval` result is the exit status plus standard output with trailing newlines removed; standard error is ignored. Each command runs in its own shell with standard input closed. A state file without a `version` field is read as the current version; a corrupt one fails the run and is never overwritten.
-- **Untrusted text.** Remote output, task names, profile names and error messages have terminal control sequences and invalid UTF-8 removed before they reach the screen, the run log or the exit message.
-- **Exit codes.** `0` success; the remote command's own status when a step fails (`255` when SSH itself cannot connect); `130` after cancellation; `1` for every validation, argument or local error. Validation, key and log-directory errors happen before any SSH connection.
-- **Interrupted SSH config update.** The managed `~/.ssh/config` block is updated under a lock directory, `~/.ssh/.plonkr-config.lock`. A run killed at that moment can leave it behind. The next run refuses to continue and prints the path to remove; Plonkr never removes a lock it does not own.
-
-## Running the edge-case suite
-
-```sh
-go test -count=1 ./...                                    # unit, property and end-to-end tests
-go test ./profile -run '^$' -fuzz '^FuzzParse$' -fuzztime 60s # explore beyond the seed inputs
-go test ./profile -run '^$' -fuzz '^FuzzArgumentForwarding$' -fuzztime 30s
-go test ./profile -run '^$' -fuzz '^FuzzParseWithIncludes$' -fuzztime 30s
-```
-
-Fuzz targets: `FuzzParse`, `FuzzParseWithIncludes`, `FuzzArgumentForwarding`, `FuzzValidRepositoryURL`, `FuzzValidRepositoryRef`, `FuzzValidKeyPath`, `FuzzValidKnownHostLine`, `FuzzValidPublicKeyLine` (`profile`), `FuzzQuote` (`provision`), `FuzzCleanerNeverEmitsControlCharacters` (`runlog`) and `FuzzMessageText` (`ui`). Their seeds run as ordinary tests; a failing input is saved under `testdata/fuzz/` beside the package and replays on every later `go test`. `cmd/e2e_test.go` runs the real CLI against a fake `ssh` executable, so exit codes, cancellation and "no connection was made" guarantees are checked without a VM. The shell scripts that run on the target are executed in a real POSIX shell with stubbed system tools.
-
-## Verification status
+## Repository SSH aliases and host keys
 
 Keyed repositories get a managed block in the target user's `~/.ssh/config`:
 
@@ -298,30 +369,31 @@ applies to later pulls through the checkout's saved SSH command. Authentication
 and repository permissions are still required. The controller-to-target SSH
 connection retains the user's normal OpenSSH policy.
 
-Profiles load their required `include` profiles, referenced snippets and unit
-templates before any remote execution. Names such as `web` and `proxmox/lab`
-resolve from `--profiles-dir`, then `PLONK_PROFILES_DIR`, then the platform default.
-Each `/`-separated segment uses letters, digits, `_` and `-`, starting with a
-letter, digit or `_`. Names have at most 255 bytes and eight segments; the first
-segment cannot be `snippets` or `files`. Empty, hidden and traversal segments and
-backslashes are invalid. `.hcl` is implied. The default display name is the full
-reference, such as `proxmox/lab`; an explicit `name` still overrides it.
+## Decided behavior and edge cases
 
-An absolute reference, a reference containing `\`, one ending in `.hcl`, or one
-starting with `./` or `../` is a file path. Paths always load that file, even with
-`--profiles-dir`; there is no fallback for a missing `web.hcl`. Use `web` to look
-up a named profile. Use `./proxmox/lab` for an extensionless relative file path.
-This changes the earlier treatment of slash-containing extensionless references
-and bare `.hcl` lookup.
+These behaviors are decided, documented here and pinned by tests (`profile/edge_test.go`, `cmd/e2e_test.go`, `provision/edge_test.go` and the property test in `runner/property_test.go`).
 
-Includes always resolve from the selected profiles root, never the including
-file's subfolder: `include = ["shared/base"]` and `include "shared/base" {}` both
-load `<profiles>/shared/base.hcl`. Snippets stay flat in `snippets/`, and templates
-stay in `files/` beneath that root. Reads remain confined with `os.Root`.
-When selecting by explicit path, the file's directory is the default base;
-`--profiles-dir` overrides that base for dependencies. Prefer names for subfolder
-profiles, or provide `--profiles-dir` alongside a path. Unrelated profiles are
-not executed.
+- **Includes merge once.** A profile reached by several include paths (a shared base included by two parents) is merged where it is first reached, depth first in listed order, and counts once against the step limit. Listing the same profile twice in one `include` list is a validation error. Locked tasks in a shared profile are therefore valid.
+- **Reserved flag names.** `flag("NAME", ...)` rejects the built-in option names `help`, `tty`, `dry-run`, `no-tui`, `profiles-dir`, `bypass`, `version`, `auto-approve`, `force` and `arg` when the profile loads. A test compares this list with the options `plonk run --help` shows, so a new built-in option cannot be added without reserving it.
+- **`key` is for SSH URLs only.** A repository with an `https://` URL and a `key` is rejected at load time instead of copying a private key that is never used.
+- **Task names.** Names need not be unique, except that locked tasks must be (state is keyed by name). `--bypass NAME` bypasses every task with that exact, case-sensitive name.
+- **Lock results.** An `eval` result is the exit status plus standard output with trailing newlines removed; standard error is ignored. Each command runs in its own shell with standard input closed. A state file without a `version` field is read as the current version; a corrupt one fails the run and is never overwritten.
+- **Untrusted text.** Remote output, task names, profile names and error messages have terminal control sequences and invalid UTF-8 removed before they reach the screen, the run log or the exit message.
+- **Exit codes.** `0` success; the remote command's own status when a step fails (`255` when SSH itself cannot connect); `130` after cancellation; `1` for every validation, argument or local error. Validation, key and log-directory errors happen before any SSH connection.
+- **Interrupted SSH config update.** The managed `~/.ssh/config` block is updated under a lock directory, `~/.ssh/.plonkr-config.lock`. A run killed at that moment can leave it behind. The next run refuses to continue and prints the path to remove; Plonkr never removes a lock it does not own.
+
+## Running the edge-case suite
+
+```sh
+go test -count=1 ./...                                    # unit, property and end-to-end tests
+go test ./profile -run '^$' -fuzz '^FuzzParse$' -fuzztime 60s # explore beyond the seed inputs
+go test ./profile -run '^$' -fuzz '^FuzzArgumentForwarding$' -fuzztime 30s
+go test ./profile -run '^$' -fuzz '^FuzzParseWithIncludes$' -fuzztime 30s
+```
+
+Fuzz targets: `FuzzParse`, `FuzzParseWithIncludes`, `FuzzArgumentForwarding`, `FuzzValidRepositoryURL`, `FuzzValidRepositoryRef`, `FuzzValidKeyPath`, `FuzzValidKnownHostLine`, `FuzzValidPublicKeyLine`, `FuzzProfileReference`, `FuzzPluginGraph` (`profile`), `FuzzQuote` (`provision`), `FuzzCleanerNeverEmitsControlCharacters` (`runlog`) and `FuzzMessageText` (`ui`). Their seeds run as ordinary tests; a failing input is saved under `testdata/fuzz/` beside the package and replays on every later `go test`. `cmd/e2e_test.go` runs the real CLI against a fake `ssh` executable, so exit codes, cancellation and "no connection was made" guarantees are checked without a VM. The shell scripts that run on the target are executed in a real POSIX shell with stubbed system tools.
+
+## Verification status
 
 For the full opt-in suite on a Windows or Linux Multipass host, run from the repository root:
 
@@ -336,5 +408,34 @@ and deletes its own VM. Normal `go test ./...` does not launch Multipass.
 See [suite usage, coverage and debugging](acceptance/README.md).
 
 - Verified on Windows (`go1.27.0`, `CGO_ENABLED=0`): `go vet ./...`, `go test -count=1 ./...`, and `GOOS=linux GOARCH=amd64 go vet ./...` + Linux cross-build pass.
-- Verified by the opt-in suite from Windows: Ubuntu 24.04 guest, Go 1.26.0, Linux vet and the full race suite, and 13 real-SSH acceptance scenario groups. The VM is deleted after results are collected. Re-verified 2026-11-27 after the stabilization fixes (13/13 groups, Linux race suite).
+- Verified by the opt-in suite from Windows: Ubuntu 24.04 guest, Go 1.26.0, Linux vet and the full race suite, and the real-SSH acceptance scenario groups (19 groups at beta.4, 2026-11-28). The VM is deleted after results are collected. The dated record is in [acceptance/README.md](acceptance/README.md); newer runs are recorded there as well.
 - Pending: suite launch from a Linux development host, native Windows OpenSSH transport, and Windows symlink-escape test (requires symlink privilege). The Linux guest covers symlink confinement through the existing package tests. These checks do not constitute a release or broad platform certification.
+
+## Variables file
+
+Keep local secrets in an uncommitted `.plonkr` next to your profiles. Use
+`plonk.NAME` in plugin attributes and unit vars, and `$PLONK_NAME` in shell
+commands. Each step receives only the names it mentions, over SSH stdin, with no
+values in its command line. Unit templates using these values install as root
+with mode 0600. Variable steps reject `--tty`.
+
+Add files with repeatable `--plonk-file PATH` on run/validate or `PLONK_FILE`
+(OS path list). Default discovery uses the profile base directory; disable it
+with `PLONK_FILE_DISCOVERY=off`. Later named files override earlier ones. Missing
+active values fail before keys, logs or SSH; validate and dry run report them as
+unresolved. Bypassed work and unused definitions require no credentials.
+
+Files contain string, signed integer or bool assignments, with only literal
+expressions and `file("path")`. No interpolation, other references or commands.
+Relative credential files are confined to the source directory; one trailing
+newline is removed. Credentials that Unicode normalization would change are
+refused. See the [full variables guide](docs/guide/variables.html) for permission,
+Git and size checks, redaction limits, environment exposure and examples.
+
+Variable steps use a monitored session: framed stdin separates the payload's EOF
+from channel closure. A watchdog terminates the step's process group on normal
+completion or channel closure, including ordinary descendants. Explicitly detached
+sessions can escape; network loss is detected on SSH/TCP timing. Linux targets
+need base64, setsid, mkfifo and mktemp. A private temporary FIFO carries input in
+kernel memory, without writing secrets or payloads into regular files. It and its
+directory are removed afterwards. The command's umask and exit status are preserved.

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/vanvanni/plonkr/profile"
+	"github.com/vanvanni/plonkr/secret"
 )
 
 func TestLockPathsAreDataNotShellSyntax(t *testing.T) {
@@ -252,5 +253,27 @@ func TestLockNeedsAPlanForStateButNotForExists(t *testing.T) {
 	}
 	if err := f.executor.RecordLock(t.Context(), f.task("T", profile.Lock{Exists: []string{"/x"}})); err != nil {
 		t.Fatalf("exists-only locks keep no state: %v", err)
+	}
+}
+
+func TestLockEvalVariableIsolation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Git for Windows lacks the Linux setsid watchdog; covered by Linux checks")
+	}
+	f := newLockFixture(t)
+	value := secret.New("private-lock-value")
+	defer value.Clear()
+	f.executor.Plan.Variables = map[string]secret.Value{"a": value}
+	commands := []string{`printf '%s' "$PLONK_A"`, `env | grep '^PLONK_A=' || true`}
+	observed, err := f.executor.probeLock(t.Context(), nil, commands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := f.executor.probeLock(t.Context(), nil, []string{"true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(observed.Eval) != 2 || observed.Eval[1] != expected.Eval[0] {
+		t.Fatal("one eval inherited another eval's variables")
 	}
 }
