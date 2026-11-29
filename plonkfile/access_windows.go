@@ -14,7 +14,8 @@ func readFlags() int                             { return os.O_RDONLY }
 func openReadOnly(path string) (*os.File, error) { return os.Open(path) }
 
 func checkAccess(f *os.File, _ os.FileInfo, credential bool) ([]string, error) {
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	token := windows.GetCurrentProcessToken()
+	user, err := token.GetTokenUser()
 	if err != nil {
 		return nil, fmt.Errorf("cannot determine current file owner")
 	}
@@ -30,6 +31,13 @@ func checkAccess(f *os.File, _ os.FileInfo, credential bool) ([]string, error) {
 	ownerOK := windows.EqualSid(owner, user.User.Sid)
 	if credential && owner.IsWellKnown(windows.WinLocalSystemSid) {
 		ownerOK = true
+	}
+	if !ownerOK && owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) {
+		groups, err := token.GetTokenGroups()
+		if err != nil {
+			return nil, fmt.Errorf("cannot determine current file owner groups")
+		}
+		ownerOK = hasEnabledAdministrators(groups.AllGroups())
 	}
 	if !ownerOK {
 		return nil, fmt.Errorf("file must be owned by the user running plonk; choose a profiles directory you own")
@@ -62,4 +70,16 @@ func checkAccess(f *os.File, _ os.FileInfo, credential bool) ([]string, error) {
 		}
 	}
 	return nil, nil
+}
+
+// Elevated Windows processes can create Administrators-owned files. A filtered
+// UAC token carries this group as deny-only, which must not authorize ownership.
+func hasEnabledAdministrators(groups []windows.SIDAndAttributes) bool {
+	for _, group := range groups {
+		if group.Sid.IsWellKnown(windows.WinBuiltinAdministratorsSid) {
+			return group.Attributes&windows.SE_GROUP_ENABLED != 0 &&
+				group.Attributes&windows.SE_GROUP_USE_FOR_DENY_ONLY == 0
+		}
+	}
+	return false
 }
