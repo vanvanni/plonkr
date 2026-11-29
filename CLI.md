@@ -311,7 +311,7 @@ decoding, target recording and approval recording helpers for future providers.
 
 Profiles load their required `include` profiles, referenced snippets and unit
 templates before any remote execution. Names such as `web` and `proxmox/lab`
-resolve from `--profiles-dir`, then `PLONK_PROFILES_DIR`, then the platform default.
+resolve from `--profiles-dir`, then `PLONK_PROFILES_DIR`, then the current working directory.
 Each `/`-separated segment uses letters, digits, `_` and `-`, starting with a
 letter, digit or `_`. Names have at most 255 bytes and eight segments; the first
 segment cannot be `snippets` or `files`. Empty, hidden and traversal segments and
@@ -336,7 +336,7 @@ not executed.
 
 ## Profile storage & deploy keys
 
-- **Profiles directory**: `PLONK_PROFILES_DIR` when set (must be absolute); otherwise `%ProgramData%\plonkr\` on Windows and `/etc/plonkr/` on Unix.
+- **Profiles directory**: `PLONK_PROFILES_DIR` when set (must be absolute); otherwise the current working directory on every platform. There is no parent-directory search and no automatic directory creation.
 - **Run logs**: `PLONK_LOG_DIR` when set (must be absolute); otherwise user cache (`plonkr\logs`) on Windows and `$XDG_STATE_HOME/plonkr/logs` (or `~/.local/state/plonkr/logs`) on Unix.
 - **Repository SSH keys**: Direct local file path only (the PoC key store has been removed). Unencrypted deploy keys are validated locally without modifying file bytes and copied to `$HOME/.ssh/plonkr-<name>.key` (`0600`) with SHA-256 and conflict checks. OpenSSH-format keys must use LF line endings and end with a newline; `plonk` rejects CRLF or newline-less key files locally with a clear message instead of letting the target fail with `error in libcrypto`. The file is never rewritten.
 - **Checkout directory**: when the checkout path does not exist and the repository user cannot create it (for example `/srv/app` under a root-owned `/srv`), `plonk` creates the directory for that user first, provided the SSH login is root or has passwordless sudo. An empty existing directory is accepted as a clone target. A non-empty directory that is not the expected repository is still refused.
