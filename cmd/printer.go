@@ -6,10 +6,10 @@ import (
 	"os"
 	"strings"
 
-	"golang.org/x/term"
 	"github.com/vanvanni/plonkr/profile"
 	"github.com/vanvanni/plonkr/runner"
 	"github.com/vanvanni/plonkr/ui"
+	"golang.org/x/term"
 )
 
 // plainPrinter streams runner events as line-oriented text for pipes, logs and
@@ -41,6 +41,8 @@ func (p *plainPrinter) isLog(e runner.Event) bool {
 }
 
 func (p *plainPrinter) emit(e runner.Event) {
+	e.Text = p.plan.Secrets.Text(e.Text)
+	e.Reason = p.plan.Secrets.Text(e.Reason)
 	if e.Kind == runner.Output {
 		if e.Text == "" {
 			return

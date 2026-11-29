@@ -44,7 +44,8 @@ Plonkr automates the setup work that comes after creating a machine. Describe us
 - Pause on the controller and select an SSH target at runtime with bounded, cancellable connection retries.
 
 Beta.5 also includes the internal [plugin framework](CLI.md#plugins-framework).
-No provider ships yet; Proxmox and `.plonkr` integration remain proposals.
+No provider ships yet; Proxmox remains a proposal. The unreleased develop branch
+also implements the [`.plonkr` variables file](docs/guide/variables.html).
 Controller-only profiles can use `plonk run PROFILE` without an SSH host.
 The working tree also contains an unreleased `ssh_connect` revision for runtime
 targets; see [connection syntax and migration](CLI.md#waiting-steps).

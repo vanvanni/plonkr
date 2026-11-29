@@ -10,6 +10,7 @@ import (
 
 	"github.com/vanvanni/plonkr/profile"
 	"github.com/vanvanni/plonkr/runner"
+	"github.com/vanvanni/plonkr/secret"
 )
 
 func TestOpenValidation(t *testing.T) {
@@ -142,5 +143,26 @@ func TestSummary(t *testing.T) {
 				t.Errorf("missing sanitized error in %q", log)
 			}
 		})
+	}
+}
+
+func TestVariableReportsAreRedactedBeforeSanitizing(t *testing.T) {
+	r := &secret.Redactor{}
+	r.AddForms(secret.New("abx\ncdz"))
+	defer r.Clear()
+	p := &profile.Plan{Secrets: r, VariableReports: []string{"variables: abx\ncdz \x1b[31m"}}
+	log, err := Open(t.TempDir(), "h", "p", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Finish(nil, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(log.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "abx") || strings.Contains(string(data), "cdz") || strings.ContainsAny(string(data), "\x1b\x00") {
+		t.Fatal("unsafe source metadata in journal")
 	}
 }

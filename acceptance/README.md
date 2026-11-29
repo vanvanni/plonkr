@@ -79,7 +79,9 @@ timezone and result reporting. The application example is copied into scratch
 and its external repository/key/host-trust placeholders are replaced with fixture
 values; the checked-in example stays unchanged.
 
-The 19 guest scenario groups cover:
+The 20 guest scenario groups cover:
+
+- Variables files: non-root per-step environments, argv inspection, exact multiline bytes, output/journal masking, preflight rejection, locks and private units. Watchdog scenarios kill both SSH and the controller, check sensitive process cleanup, and verify private FIFO modes and removal.
 
 - Nested profile names: real SSH execution, root-based includes, shared includes merged once, explicit path/base behavior, cross-folder cycles and escaping symlinks.
 
@@ -184,3 +186,14 @@ Beta.4 verification (2026-11-28): the full suite passed all 19 groups on Ubuntu
 Windows native checks and website validation passed; the VM was removed. Name
 validation and include parsing also passed over 2.2 million fuzz inputs. Native
 Windows SSH transport and Linux arm64 runtime remain unverified.
+
+Variables verification (2026-11-29): the full 20-group suite passed on Ubuntu
+24.04 with Go 1.26.0, including Linux vet/race checks, launched from a Windows
+host. The variables group verified exact environments and argv isolation, output
+and journal redaction, normal completion, killed SSH and killed controller
+cleanup, FIFO type/modes/removal, preflight rejection, locks and private units.
+Real dash/bash tests also cover binary payloads, truncated/corrupt frames,
+closed output channels, TERM-ignoring descendants, command SIGPIPE semantics,
+umask and exit status. More than 6.7 million combined fuzz inputs passed across
+file parsing, headers, framing, token scanning and redaction. This does not
+extend the evidence to native Windows OpenSSH transport or concurrent runs.

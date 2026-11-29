@@ -36,12 +36,12 @@ type Executor struct {
 
 // Execute dispatches one non-log step to SSH transport.
 func (e *Executor) Execute(ctx context.Context, step profile.Step, stdout, stderr io.Writer) error {
-	if e.Plan != nil && len(e.Plan.PluginSessions) > 0 && step.Op != profile.OpPlugin {
+	if e.Plan != nil && e.Plan.Secrets != nil && step.Op != profile.OpPlugin {
 		out, errOut := secret.NewWriter(stdout, e.Plan.Secrets), secret.NewWriter(stderr, e.Plan.Secrets)
 		err := e.execute(ctx, step, out, errOut)
 		outErr, writeErr := out.Flush(), errOut.Flush()
 		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-			err = errors.New(e.Plan.Secrets.Text(err.Error()))
+			err = maskedError{error: err, text: e.Plan.Secrets.Text(err.Error())}
 		}
 		return errors.Join(err, outErr, writeErr)
 	}
@@ -66,7 +66,8 @@ func (e *Executor) execute(ctx context.Context, step profile.Step, stdout, stder
 	case profile.OpWait:
 		return executeWait(ctx, step, stdout, realWaitClock{}, nil)
 	case profile.OpShell:
-		return e.SSH.Execute(ctx, step.Text, stdout, stderr)
+		ssh := e.variableSSH(step.Text)
+		return ssh.Execute(ctx, step.Text, stdout, stderr)
 	case profile.OpGroup:
 		group, ok := e.Plan.Groups[step.Resource]
 		if !ok {

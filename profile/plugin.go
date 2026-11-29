@@ -16,10 +16,11 @@ import (
 
 // Definition is a bound plugin call. Value never appears in plans or journals.
 type Definition struct {
-	Action string
-	Absent bool
-	Value  any
-	Range  hcl.Range
+	Sensitive []string
+	Action    string
+	Absent    bool
+	Value     any
+	Range     hcl.Range
 }
 type pluginBlock struct {
 	block  *hclsyntax.Block
@@ -133,7 +134,7 @@ func (p *Program) checkPlugins() error {
 				if invalidCall {
 					return fmt.Errorf("%s: plugin attributes permit only shellquote()", attr.Range())
 				}
-				if err := p.checkExpression(nil, attr.Expr, unknownArguments(doc.arguments), nil); err != nil {
+				if err := p.checkExpression(nil, attr.Expr, p.variableContext(unknownArguments(doc.arguments)), nil); err != nil {
 					return fmt.Errorf("%s: invalid plugin attribute %s", attr.Range(), a.Name)
 				}
 			}
@@ -180,12 +181,55 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 	plan.Definitions = map[string]map[string]Definition{}
 	plan.PluginSessions = map[string]*plugin.Session{}
 	plan.Secrets = &secret.Redactor{}
+	for _, v := range p.variables {
+		plan.Secrets.AddForms(secret.New(variableText(v)))
+	}
+	// Register inline sensitive values even in inactive work: they may also occur
+	// in profile labels or summaries, without configuring an unused provider.
+	for file, doc := range p.documents {
+		for _, b := range doc.pluginBlocks {
+			name := b.Type
+			var attrs []plugin.Attribute
+			if name == "plugin" {
+				name = b.Labels[0]
+				spec, _ := p.plugins.Get(name)
+				attrs = spec.Settings
+			} else {
+				entry := p.definitions[name][b.Labels[0]]
+				attrs = entry.action.Attributes
+			}
+			for n, a := range b.Body.Attributes {
+				v, diags := a.Expr.Value(p.variableContext(argumentContext(bindings[file].AsValueMap())))
+				if !diags.HasErrors() {
+					registerSecret(plan.Secrets, attrs, n, v)
+				}
+			}
+		}
+	}
 	fail := true
 	defer func() {
 		if fail {
 			plan.ClosePlugins()
 		}
 	}()
+	active := map[string]bool{}
+	for _, t := range plan.Tasks {
+		if t.Bypass || p.selectedBypass[t.Name] {
+			continue
+		}
+		for _, s := range t.Steps {
+			if len(s.MissingFlags(p.selectedFlags)) > 0 {
+				continue
+			}
+			if s.Plugin != "" {
+				active[s.Plugin] = true
+			}
+			if s.Op == OpSSHConnect && s.Connection.Source != "" {
+				n, _, _ := strings.Cut(s.Connection.Source, ".")
+				active[n] = true
+			}
+		}
+	}
 	// Settings are merged after every document's effective arguments are known.
 	settings := map[string]map[string]cty.Value{}
 	for _, file := range slices.Sorted(maps.Keys(p.documents)) {
@@ -194,12 +238,15 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 				continue
 			}
 			name := b.Labels[0]
+			if !active[name] {
+				continue
+			}
 			if settings[name] == nil {
 				settings[name] = map[string]cty.Value{}
 			}
 			spec, _ := p.plugins.Get(name)
 			for n, a := range b.Body.Attributes {
-				v, diags := a.Expr.Value(argumentContext(bindings[file].AsValueMap()))
+				v, diags := a.Expr.Value(p.variableContext(argumentContext(bindings[file].AsValueMap())))
 				if diags.HasErrors() || !v.IsWhollyKnown() || v.IsNull() {
 					return fmt.Errorf("%s: invalid plugin %s setting %s", a.Range(), name, n)
 				}
@@ -225,8 +272,14 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 		plan.PluginSessions[name] = session
 	}
 	for ti := range plan.Tasks {
+		if plan.Tasks[ti].Bypass || p.selectedBypass[plan.Tasks[ti].Name] {
+			continue
+		}
 		for si := range plan.Tasks[ti].Steps {
 			step := &plan.Tasks[ti].Steps[si]
+			if len(step.MissingFlags(p.selectedFlags)) > 0 {
+				continue
+			}
 			if step.Op != OpPlugin && !(step.Op == OpSSHConnect && step.Connection.Source != "") {
 				continue
 			}
@@ -261,7 +314,7 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 				if n == "action" || n == "ensure" {
 					continue
 				}
-				v, diags := a.Expr.Value(argumentContext(bindings[entry.file].AsValueMap()))
+				v, diags := a.Expr.Value(p.variableContext(argumentContext(bindings[entry.file].AsValueMap())))
 				if diags.HasErrors() || !v.IsWhollyKnown() || v.IsNull() {
 					return fmt.Errorf("%s: invalid plugin attribute %s", a.Range(), n)
 				}
@@ -272,7 +325,7 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 			if err != nil {
 				return fmt.Errorf("%s: Decode: %s", entry.block.DefRange(), plan.Secrets.Text(err.Error()))
 			}
-			plan.Definitions[step.Plugin][step.Resource] = Definition{entry.action.Name, entry.absent, v, entry.block.DefRange()}
+			plan.Definitions[step.Plugin][step.Resource] = Definition{Action: entry.action.Name, Absent: entry.absent, Value: v, Range: entry.block.DefRange(), Sensitive: sensitivePluginAttributes(entry.block)}
 		}
 	}
 	fail = false
@@ -281,7 +334,7 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 func registerSecret(r *secret.Redactor, attrs []plugin.Attribute, name string, v cty.Value) {
 	for _, a := range attrs {
 		if a.Name == name && a.Sensitive && isType(v, cty.String) {
-			r.Add(secret.New(v.AsString()))
+			r.AddForms(secret.New(v.AsString()))
 		}
 	}
 }
@@ -290,6 +343,9 @@ func (p *Plan) ClosePlugins() error {
 		return nil
 	}
 	err := p.CloseConnections()
+	for _, v := range p.Variables {
+		v.Clear()
+	}
 	p.Secrets.Clear()
 	return err
 }

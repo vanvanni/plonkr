@@ -278,7 +278,8 @@ attribute across the include graph; conflicting values fail. Definitions have
 run-wide names per provider, while shared includes are still loaded once.
 Arguments may supply non-static attributes. Inline sensitive string attributes
 are hidden in plans, diffs, errors and journals. Uncalled definitions are checked
-structurally but not decoded. `.plonkr`/`env.*` resolution is not included.
+structurally but not decoded. The unreleased variables file integration accepts
+`plonk.NAME` in plugin settings/definitions and unit vars; see below.
 
 Object actions read by identity, create absent objects, accept matching objects,
 update mutable differences, or replace when an immutable attribute changes.
@@ -409,3 +410,32 @@ See [suite usage, coverage and debugging](acceptance/README.md).
 - Verified on Windows (`go1.27.0`, `CGO_ENABLED=0`): `go vet ./...`, `go test -count=1 ./...`, and `GOOS=linux GOARCH=amd64 go vet ./...` + Linux cross-build pass.
 - Verified by the opt-in suite from Windows: Ubuntu 24.04 guest, Go 1.26.0, Linux vet and the full race suite, and the real-SSH acceptance scenario groups (19 groups at beta.4, 2026-11-28). The VM is deleted after results are collected. The dated record is in [acceptance/README.md](acceptance/README.md); no full-suite record has been added for beta.5 yet.
 - Pending: suite launch from a Linux development host, native Windows OpenSSH transport, and Windows symlink-escape test (requires symlink privilege). The Linux guest covers symlink confinement through the existing package tests. These checks do not constitute a release or broad platform certification.
+
+## Variables file (unreleased)
+
+Keep local secrets in an uncommitted `.plonkr` next to your profiles. Use
+`plonk.NAME` in plugin attributes and unit vars, and `$PLONK_NAME` in shell
+commands. Each step receives only the names it mentions, over SSH stdin, with no
+values in its command line. Unit templates using these values install as root
+with mode 0600. Variable steps reject `--tty`.
+
+Add files with repeatable `--plonk-file PATH` on run/validate or `PLONK_FILE`
+(OS path list). Default discovery uses the profile base directory; disable it
+with `PLONK_FILE_DISCOVERY=off`. Later named files override earlier ones. Missing
+active values fail before keys, logs or SSH; validate and dry run report them as
+unresolved. Bypassed work and unused definitions require no credentials.
+
+Files contain string, signed integer or bool assignments, with only literal
+expressions and `file("path")`. No interpolation, other references or commands.
+Relative credential files are confined to the source directory; one trailing
+newline is removed. Credentials that Unicode normalization would change are
+refused. See the [full variables guide](docs/guide/variables.html) for permission,
+Git and size checks, redaction limits, environment exposure and examples.
+
+Variable steps use a monitored session: framed stdin separates the payload's EOF
+from channel closure. A watchdog terminates the step's process group on normal
+completion or channel closure, including ordinary descendants. Explicitly detached
+sessions can escape; network loss is detected on SSH/TCP timing. Linux targets
+need base64, setsid, mkfifo and mktemp. A private temporary FIFO carries input in
+kernel memory, without writing secrets or payloads into regular files. It and its
+directory are removed afterwards. The command's umask and exit status are preserved.

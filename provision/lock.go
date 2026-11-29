@@ -117,8 +117,31 @@ func (e *Executor) RecordLock(ctx context.Context, task profile.Task) error {
 }
 
 func (e *Executor) probeLock(ctx context.Context, exists, eval []string) (lockObservation, error) {
+	if len(eval) < 2 || len(profile.EnvironmentNames(strings.Join(eval, "\n"))) == 0 {
+		return e.probeLockOnce(ctx, exists, eval)
+	}
+	obs := lockObservation{ExistsAll: true}
+	if len(exists) > 0 {
+		var err error
+		obs, err = e.probeLockOnce(ctx, exists, nil)
+		if err != nil || !obs.ExistsAll {
+			return obs, err
+		}
+	}
+	for _, command := range eval {
+		one, err := e.probeLockOnce(ctx, nil, []string{command})
+		if err != nil {
+			return lockObservation{}, err
+		}
+		obs.Eval = append(obs.Eval, one.Eval...)
+	}
+	return obs, nil
+}
+
+func (e *Executor) probeLockOnce(ctx context.Context, exists, eval []string) (lockObservation, error) {
 	var stdout, stderr bytes.Buffer
-	if err := e.SSH.ExecuteInput(ctx, lockProbeScript(exists, eval), nil, &stdout, &stderr); err != nil {
+	ssh := e.variableSSH(strings.Join(eval, "\n"))
+	if err := ssh.ExecuteInput(ctx, lockProbeScript(exists, eval), nil, &stdout, &stderr); err != nil {
 		return lockObservation{}, fmt.Errorf("probe lock: %w%s", err, remoteDetail(&stderr))
 	}
 	return parseLockProbe(stdout.String(), len(exists), len(eval))

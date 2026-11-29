@@ -261,9 +261,9 @@ func (m *model) View() string {
 	case m.cancelling:
 		status = "Cancelling"
 	}
-	heading := accent.Bold(true).Render("plonk") + " · " + singleLine(m.host)
+	heading := accent.Bold(true).Render("plonk") + " · " + singleLine(m.plan.Secrets.Text(m.host))
 	if m.plan.Name != "" {
-		heading += " · " + singleLine(m.plan.Name)
+		heading += " · " + singleLine(m.plan.Secrets.Text(m.plan.Name))
 	}
 	lines := []string{heading + " · " + status, ""}
 	budget := max(1, m.height/3)
@@ -278,7 +278,7 @@ func (m *model) View() string {
 		if task.Baseline {
 			label = "[config]"
 		}
-		line := fmt.Sprintf("%s %s %s", taskIcon(progress.status, m.frame), label, singleLine(task.Name))
+		line := fmt.Sprintf("%s %s %s", taskIcon(progress.status, m.frame), label, singleLine(m.plan.Secrets.Text(task.Name)))
 		if counts := taskCounts(progress.steps); counts != "" {
 			line += "  " + muted.Render(counts)
 		}
@@ -298,13 +298,13 @@ func (m *model) View() string {
 	available := max(1, m.height-len(lines)-3)
 	lines = append(lines, output[max(0, len(output)-available):]...)
 	if m.err != nil {
-		lines = append(lines, style("203").Render(singleLine(m.err.Error())))
+		lines = append(lines, style("203").Render(singleLine(m.plan.Secrets.Text(m.err.Error()))))
 	}
 	if !m.complete {
 		lines = append(lines, "", muted.Render("q / ctrl+c  cancel · no rollback"))
 	}
 	for i := range lines {
-		lines[i] = ansi.Truncate(lines[i], max(1, m.width-1), "…")
+		lines[i] = ansi.Truncate(m.plan.Secrets.Text(lines[i]), max(1, m.width-1), "…")
 	}
 	return strings.Join(lines, "\n") + "\n"
 }

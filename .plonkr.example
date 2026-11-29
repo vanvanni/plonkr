@@ -1,0 +1,3 @@
+# Copy to .plonkr, uncomment and fill in. Never commit .plonkr.
+# password = "" # Target commands use $PLONK_PASSWORD
+# proxmox_token = "" # Future provider attributes use plonk.proxmox_token

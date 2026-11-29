@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -31,7 +32,7 @@ type fakeSSHCapture struct {
 func runFakeSSH(mode string) int {
 	switch mode {
 	case "capture":
-		input, _ := io.ReadAll(os.Stdin)
+		input, _ := fakeSSHInput()
 		data, err := json.Marshal(fakeSSHCapture{
 			Args:  os.Args[1:],
 			Stdin: string(input),
@@ -269,5 +270,28 @@ func TestSSHInputDisablesConfiguredPTY(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(out.String()), "requesttty false") {
 		t.Fatalf("expected requesttty false in effective config, got:\n%s", out.String())
+	}
+}
+
+func fakeSSHInput() ([]byte, error) {
+	if !strings.Contains(os.Args[len(os.Args)-1], "plonk_relay_input") {
+		return io.ReadAll(os.Stdin)
+	}
+	reader := bufio.NewReader(os.Stdin)
+	var out bytes.Buffer
+	header := true
+	for {
+		line, err := reader.ReadString('\n')
+		out.WriteString(line)
+		if err != nil {
+			return out.Bytes(), err
+		}
+		if header {
+			if line == "\n" {
+				header = false
+			}
+		} else if line == ".\n" {
+			return out.Bytes(), nil
+		}
 	}
 }

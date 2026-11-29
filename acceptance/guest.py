@@ -7,6 +7,7 @@ fixtures; reports contain outcomes and diagnostics, never private key contents.
 """
 
 import errno
+import base64
 import fcntl
 import hashlib
 import json
@@ -854,6 +855,215 @@ tasks {
         code, output = self.terminal("cancel", cancel=True)
         check(code == 130 and "Cancelled." in output, f"Cancellation result differs: code={code}, output={output[-2000:]}")
 
+    def plonk_variables(self):
+        """Controller files, real non-root SSH environments and output masking."""
+        value = "SENTINEL-" + os.urandom(24).hex() + "-'\"$`=\ntrailing\n\n"
+        source = self.profiles / ".plonkr"
+        source.write_text("secret = " + quote(value) + "\nunused = \"controller-only-value\"\n")
+        source.chmod(0o600)
+        def live_session(before):
+            created = set(Path("/tmp").glob(".plonkr-step.*")) - before
+            check(len(created) == 1, "Expected one private variable session directory")
+            directory = created.pop()
+            check(stat.S_IMODE(directory.stat().st_mode) == 0o700, "Session directory is not private")
+            check({p.name for p in directory.iterdir()} == {"input"}, "Session wrote an unexpected file")
+            fifo = directory / "input"
+            info = fifo.stat()
+            check(stat.S_ISFIFO(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600,
+                  "Step input must be a private FIFO, never a regular data file")
+            return directory
+
+        def removed_session(directory):
+            deadline = time.monotonic() + 5
+            while directory.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            check(not directory.exists(), "Session left its FIFO/directory behind")
+
+        encoded = base64.b64encode(value.encode()).decode()
+        marker = value.split("\n", 1)[0]
+        ready, release = self.scratch / "variable-ready", self.scratch / "variable-release"
+        child = "echo $$ > " + shlex.quote(str(ready)) + "; while [ ! -e " + shlex.quote(str(release)) + " ]; do sleep 0.1; done"
+        command = ('printf %s "$PLONK_SECRET"; printf %s "$PLONK_SECRET" | base64 -w0; '
+                   + "sh -c " + shlex.quote(child))
+        self.write("variable-live", 'tasks {\n' + task("Sensitive step", [command])
+                   + task("Isolated next step", ["if env | grep '^PLONK_SECRET='; then exit 9; fi; echo VARIABLE_ISOLATED"], 1) + '}\n')
+        sessions_before = set(Path("/tmp").glob(".plonkr-step.*"))
+        process = subprocess.Popen([str(BINARY), "run", self.host, "variable-live", "--no-tui"],
+                                   env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        remote_pid = None
+        try:
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and not ready.exists() and process.poll() is None:
+                time.sleep(0.05)
+            check(ready.exists(), "Sensitive step never reached environment positive control")
+            session_directory = live_session(sessions_before)
+            remote_pid = int(ready.read_text())
+            environment = Path(f"/proc/{remote_pid}/environ").read_bytes()
+            check(("PLONK_SECRET=" + value).encode() in environment,
+                  "Positive control: child did not inherit the exact value including trailing newlines")
+            check(b"PLONK_UNUSED=" not in environment, "Unused controller value leaked to the target")
+            args = run("ps", "ax", "-o", "args=").stdout
+            check(marker not in args and encoded not in args, "Value entered controller/target process arguments")
+            release.touch()
+            output, _ = process.communicate(timeout=20)
+            check(process.returncode == 0 and "VARIABLE_ISOLATED" in output,
+                  "Sensitive step or subsequent environment isolation failed")
+            check(marker not in output and encoded not in output and "[sensitive]" in output,
+                  "Raw/encoded remote output was not masked")
+            for log in self.logs.glob("*"):
+                if log.is_file():
+                    contents = log.read_text(errors="replace")
+                    check(marker not in contents and encoded not in contents, "Value leaked into a journal/summary")
+            removed_session(session_directory)
+            check(not Path(f"/proc/{remote_pid}").exists(), "Completed step left its environment process alive")
+        finally:
+            release.touch()
+            if process.poll() is None:
+                process.kill()
+                process.communicate(timeout=10)
+
+        for interruption in ("ssh", "controller"):
+            # Abrupt controller-side SSH death must close the sensitive process tree
+            # too. This is deliberately tested without a PTY or a script-level trap.
+            # Markers contain PIDs only; the value remains exclusively in memory.
+            killed_ready = self.scratch / ("variable-killed-ready-" + interruption)
+            child = "echo $$ > " + shlex.quote(str(killed_ready)) + "; sleep 60"
+            self.write("variable-killed-" + interruption, 'tasks {\n' + task("Interrupted sensitive step", [
+                "sh -c " + shlex.quote(child) + " # needs $PLONK_SECRET"]) + '}\n')
+            sessions_before = set(Path("/tmp").glob(".plonkr-step.*"))
+            process = subprocess.Popen([str(BINARY), "run", self.host, "variable-killed-" + interruption, "--no-tui"],
+                                       env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+            def descendants(pid):
+                result = set()
+                pending = [pid]
+                while pending:
+                    current = pending.pop()
+                    for children in Path(f"/proc/{current}/task").glob("*/children"):
+                        try:
+                            for number in children.read_text().split():
+                                child_pid = int(number)
+                                if child_pid not in result:
+                                    result.add(child_pid)
+                                    pending.append(child_pid)
+                        except (OSError, ValueError):
+                            pass
+                return result
+
+            def sensitive_processes():
+                found = []
+                for environ in Path("/proc").glob("[0-9]*/environ"):
+                    try:
+                        if ("PLONK_SECRET=" + value).encode() in environ.read_bytes():
+                            found.append(int(environ.parent.name))
+                    except OSError:
+                        pass
+                return found
+
+            try:
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline and not killed_ready.exists() and process.poll() is None:
+                    time.sleep(0.05)
+                check(killed_ready.exists(), "Interrupted step never reached environment positive control")
+                session_directory = live_session(sessions_before)
+                check(bool(sensitive_processes()), "Interrupted-step positive control has no sensitive environment")
+                ssh_pids = []
+                for pid in descendants(process.pid):
+                    try:
+                        if Path(f"/proc/{pid}/comm").read_text().strip() == "ssh":
+                            ssh_pids.append(pid)
+                    except OSError:
+                        pass
+                check(len(ssh_pids) == 1, "Could not identify the controller's sole SSH subprocess")
+                os.kill(ssh_pids[0] if interruption == "ssh" else process.pid, signal.SIGKILL)
+                output, _ = process.communicate(timeout=15)
+                check(process.returncode != 0, "Killed SSH was reported as successful")
+                check(marker not in output and encoded not in output, "Interrupted run leaked sensitive output")
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and sensitive_processes():
+                    time.sleep(0.05)
+                check(not sensitive_processes(), "Interrupted " + interruption + " left a running process with the sensitive environment")
+                removed_session(session_directory)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.communicate(timeout=10)
+                # If cleanup is broken, leave no fixture carrying the value behind.
+                # The failed assertion above still records the lifecycle regression.
+                for pid in sensitive_processes():
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+
+        # File checks happen before a command can create this marker.
+        changed = self.scratch / "variable-preflight-changed"
+        self.write("variable-preflight", 'tasks {\n' + task("Preflight", [
+            'printf %s "$PLONK_SECRET"; touch ' + shlex.quote(str(changed))]) + '}\n')
+        self.apply("variable-preflight", "--tty", expected=1)
+        source.chmod(0o640)
+        self.apply("variable-preflight", expected=1)
+        source.chmod(0o600)
+        source.rename(self.profiles / ".plonkr.saved")
+        self.apply("variable-preflight", expected=1)
+        self.cli("validate", "variable-preflight")
+        self.apply("variable-preflight", "--dry-run")
+        (self.profiles / ".plonkr.saved").rename(source)
+        check(not changed.exists(), "A variable preflight rejection made remote changes")
+
+        # Locks get their own variables; a repeated completed lock holds.
+        counter = self.scratch / "variable-lock-runs"
+        lock = '    lock {\n      eval = [' + quote('printf %s "$PLONK_SECRET"') + ']\n    }\n'
+        self.write("variable-lock", 'tasks {\n' + task("Variable lock", [
+            "echo run >> " + shlex.quote(str(counter))], extra=lock) + '}\n')
+        self.apply("variable-lock")
+        self.apply("variable-lock")
+        check(counter.read_text().splitlines() == ["run"], "Variable-backed lock did not hold on the second run")
+
+        # Unit templates are the explicitly allowed disk-persistence exception.
+        files = self.profiles / "files"
+        files.mkdir(exist_ok=True)
+        (files / "variable-unit.tmpl").write_text("[Unit]\nDescription=${token}\n[Service]\nExecStart=/bin/true\n")
+        self.write("variable-unit", 'unit "plonkr-variable.service" {\n source = "variable-unit.tmpl"\n'
+                   ' vars = {token = plonk.secret}\n}\ntasks {\n task "Private unit" {\n order = 0\n'
+                   ' setup = [unit("plonkr-variable.service")]\n }\n}\n')
+        unit = "/etc/systemd/system/plonkr-variable.service"
+        try:
+            output = self.apply("variable-unit").stdout
+            check(value not in output and encoded not in output, "Unit value leaked into output")
+            check(self.shell("stat -c '%a %U' " + unit).stdout.strip() == "600 root",
+                  "Sensitive unit mode/owner differs")
+            check(value in self.shell("cat " + unit).stdout, "Sensitive unit content differs")
+        finally:
+            self.shell("rm -f -- " + unit)
+        source.unlink()
+
+        # The source was controller-owned under scratch; after removing it and
+        # the exceptional unit, no target file should hold our unique sentinel.
+        # Avoid reporting a matching file's contents if this assertion fails.
+        prefix = value.split("\n")[0].encode()
+        scan = subprocess.run(["sudo", "-n", "python3", "-c", '''
+import os, stat, sys
+needle = sys.stdin.buffer.read()
+for root in ("/tmp", "/etc", "/var", "/home"):
+    for directory, dirs, files in os.walk(root):
+        for name in files:
+            path = os.path.join(directory, name)
+            try:
+                if not stat.S_ISREG(os.lstat(path).st_mode):
+                    continue
+                with open(path, "rb") as stream:
+                    tail = b""
+                    while chunk := stream.read(65536):
+                        data = tail + chunk
+                        if needle in data:
+                            sys.exit(1)
+                        tail = data[-len(needle):]
+            except (OSError, PermissionError):
+                pass
+'''], input=prefix, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+        check(scan.returncode == 0, "Sensitive step left target file residue")
+
 
 def main():
     if os.environ.get("PLONKR_ACCEPTANCE_VM") != "1" or os.getuid() == 0:
@@ -889,6 +1099,7 @@ def main():
             ("whole-plan validation before remote changes", suite.invalid_plan_prevents_changes),
             ("real PTY TUI, remote tty and cancellation", suite.terminal_paths),
             ("waiting: SSH restart, readiness, timeout, preview, bypass and journal", suite.waiting),
+            ("variables: private sources, non-root SSH environment, process arguments, isolation, redaction, locks and units", suite.plonk_variables),
         ]:
             case(name, function)
     return int(any(result["status"] != "passed" for result in RESULTS))

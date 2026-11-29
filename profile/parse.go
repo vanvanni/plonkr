@@ -121,7 +121,7 @@ func documentBody(source []byte, filename string) []byte {
 func (l *profileLoader) compile(filename string, stack []string) (compiledProfile, error) {
 	doc := l.program.documents[filename]
 	syntax := doc.stripped()
-	ctx := argumentContext(l.bindings[filename].AsValueMap())
+	ctx := l.program.variableContext(argumentContext(l.bindings[filename].AsValueMap()))
 	body := scopedBody{Body: syntax, context: ctx}
 	var err error
 	for _, block := range syntax.Blocks {

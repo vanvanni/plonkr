@@ -16,15 +16,19 @@ import (
 // Program is a parsed, structurally checked profile graph. Bind resolves its inputs
 // into a fully validated Plan. Sources are read once per preparation.
 type Program struct {
-	plugins      plugin.Set
-	definitions  map[string]map[string]pluginBlock
-	base         string
-	entry        string
-	entryName    string
-	documents    map[string]*profileDocument
-	snippets     map[string]snippet
-	flags        map[string]bool
-	snippetDepth map[string]int
+	variableNames  map[string]bool
+	selectedFlags  map[string]bool
+	selectedBypass map[string]bool
+	variables      map[string]cty.Value
+	plugins        plugin.Set
+	definitions    map[string]map[string]pluginBlock
+	base           string
+	entry          string
+	entryName      string
+	documents      map[string]*profileDocument
+	snippets       map[string]snippet
+	flags          map[string]bool
+	snippetDepth   map[string]int
 }
 
 type profileDocument struct {
@@ -52,7 +56,7 @@ func Prepare(source []byte, filename, base string, sets ...plugin.Set) (*Program
 	if protectedMetadata(filepath.Base(filename)) {
 		return nil, fmt.Errorf("refusing Syncthing metadata path")
 	}
-	p := &Program{base: base, entry: filename, documents: map[string]*profileDocument{}, flags: map[string]bool{}, snippetDepth: map[string]int{}}
+	p := &Program{variableNames: map[string]bool{}, base: base, entry: filename, documents: map[string]*profileDocument{}, flags: map[string]bool{}, snippetDepth: map[string]int{}}
 	if len(sets) > 0 {
 		p.plugins = sets[0]
 	}
@@ -123,6 +127,9 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 	if err != nil {
 		return err
 	}
+	if err := p.checkVariableLocations(body, ""); err != nil {
+		return err
+	}
 	arguments, err := decodeArguments(body, false)
 	if err != nil {
 		return err
@@ -191,6 +198,11 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 			}
 		}
 		ctx := unknownArguments(arguments)
+		if include.arguments != nil {
+			if err := rejectPlonk(include.arguments); err != nil {
+				return err
+			}
+		}
 		values, err := evaluateArgumentMap(include.arguments, ctx)
 		if err != nil {
 			return err
@@ -234,6 +246,7 @@ func evaluateArgumentMap(expr hcl.Expression, ctx *hcl.EvalContext) (map[string]
 }
 
 func (p *Program) checkBody(l *profileLoader, body *hclsyntax.Body, ctx *hcl.EvalContext, stack []string) error {
+	ctx = p.variableContext(ctx)
 	for _, attr := range body.Attributes {
 		if attr.Name == "setup" {
 			var wrong bool
@@ -284,7 +297,16 @@ func (p *Program) checkBody(l *profileLoader, body *hclsyntax.Body, ctx *hcl.Eva
 
 func (p *Program) checkExpression(l *profileLoader, expr hclsyntax.Expression, ctx *hcl.EvalContext, stack []string) error {
 	for _, traversal := range expr.Variables() {
-		if traversal.RootName() != "args" {
+		if traversal.RootName() == "plonk" {
+			if len(traversal) != 2 {
+				return fmt.Errorf("%s: use plonk.NAME", traversal.SourceRange())
+			}
+			a, ok := traversal[1].(hcl.TraverseAttr)
+			if !ok || !variableName.MatchString(a.Name) {
+				return fmt.Errorf("%s: invalid plonk variable name", traversal.SourceRange())
+			}
+		}
+		if traversal.RootName() != "args" && traversal.RootName() != "plonk" {
 			return fmt.Errorf("%s: Variables may not be used except declared args inputs", traversal.SourceRange())
 		}
 		if _, diags := traversal.TraverseAbs(ctx); diags.HasErrors() {
@@ -376,6 +398,9 @@ func (p *Program) checkRun(l *profileLoader, call *hclsyntax.FunctionCallExpr, c
 			}
 			continue
 		}
+		if err := rejectPlonk(definition.expression); err != nil {
+			return err
+		}
 		if err := p.checkExpression(l, definition.expression.(hclsyntax.Expression), unknownArguments(definition.arguments), append(stack, name)); err != nil {
 			return err
 		}
@@ -454,7 +479,8 @@ func (d *profileDocument) stripped() *hclsyntax.Body {
 }
 
 // Bind fills root defaults, checks all effective values and compiles every call.
-func (p *Program) Bind(supplied map[string]cty.Value) (*Plan, error) {
+func (p *Program) Bind(supplied map[string]cty.Value) (*Plan, error) { return p.bind(supplied, true) }
+func (p *Program) bind(supplied map[string]cty.Value, plugins bool) (*Plan, error) {
 	values, err := bindArguments(p.Arguments(), supplied, true)
 	if err != nil {
 		return nil, err
@@ -470,6 +496,18 @@ func (p *Program) Bind(supplied map[string]cty.Value) (*Plan, error) {
 	plan, err := validatePlan(loaded, err)
 	if err != nil {
 		return nil, err
+	}
+	if !plugins {
+		return plan, nil
+	}
+	want, _, err := p.variableNeeds(plan, p.selectedFlags, p.selectedBypass)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range want {
+		if _, ok := p.variables[name]; !ok {
+			return nil, fmt.Errorf("missing variable %q", name)
+		}
 	}
 	if err = p.bindPlugins(plan, l.bindings); err != nil {
 		return nil, err
