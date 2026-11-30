@@ -39,6 +39,9 @@ func (l *profileLoader) loadUnit(block *hcl.Block, units map[string]Unit) error 
 		strings.ContainsAny(source, "\\:") || strings.ContainsFunc(source, unicode.IsControl) {
 		return fmt.Errorf("unit source must be a relative path inside files/ without traversal")
 	}
+	if _, err := assetPath(source); err != nil {
+		return err
+	}
 
 	variables := map[string]cty.Value{}
 	if vars, set := fields.values["vars"]; set {
@@ -63,7 +66,7 @@ func (l *profileLoader) loadUnit(block *hcl.Block, units map[string]Unit) error 
 	if err != nil {
 		return err
 	}
-	files, err := root.OpenRoot("files")
+	files, err := root.OpenRoot(l.layout().files)
 	if err != nil {
 		return fmt.Errorf("open unit templates directory: %w", err)
 	}
@@ -75,7 +78,9 @@ func (l *profileLoader) loadUnit(block *hcl.Block, units map[string]Unit) error 
 	if !utf8.Valid(data) {
 		return fmt.Errorf("unit source %q must be UTF-8", source)
 	}
-	expression, diagnostics := hclsyntax.ParseTemplate(normalizeNewlines(data), filepath.Join(l.base, "files", local), hcl.InitialPos)
+	expression, diagnostics := hclsyntax.ParseTemplate(
+		normalizeNewlines(data), filepath.Join(l.base, l.layout().files, local), hcl.InitialPos,
+	)
 	if diagnostics.HasErrors() {
 		return diagnostics
 	}

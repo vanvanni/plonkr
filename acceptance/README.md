@@ -10,6 +10,16 @@ This is the single slow check before a release or after significant changes.
 It is excluded from ordinary `go test ./...` by the `multipass` build tag;
 `-count=1` prevents a cached result from standing in for a fresh VM run.
 
+Beta.7 verification (2026-11-30): the full suite passed in 586 seconds on
+Ubuntu 24.04 with Go 1.26.0: Linux vet/race checks and all 21 real-SSH scenario
+groups, plus native Windows checks and website validation. The init scenario
+executes the generated starter, preserves it on repeated init and runs again
+with renamed asset directories. The final provider-name reservation also passed
+focused native and Linux race tests before the SSH binary was built. All 26
+changed source/test/template hashes matched the VM, including that final update.
+The disposable VM was removed. Native Windows OpenSSH transport and Linux arm64
+runtime remain unverified.
+
 Requirements: Go at the module's declared version or newer, Node.js 24 or newer,
 and a working Multipass installation with permission to launch instances. The
 default VM is Ubuntu 24.04 with 2 CPUs, 3 GiB RAM and 12 GiB disk. Network access
@@ -79,7 +89,10 @@ timezone and result reporting. The application example is copied into scratch
 and its external repository/key/host-trust placeholders are replaced with fixture
 values; the checked-in example stays unchanged.
 
-The 20 guest scenario groups cover:
+The 21 guest scenario groups cover:
+
+- Init: generated root profile and dependencies, private variables file, repeat-run
+  conflict preservation, local scripts over real SSH and renamed asset directories.
 
 - Variables files: non-root per-step environments, argv inspection, exact multiline bytes, output/journal masking, preflight rejection, locks and private units. Watchdog scenarios kill both SSH and the controller, check sensitive process cleanup, and verify private FIFO modes and removal.
 

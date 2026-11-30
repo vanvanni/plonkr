@@ -29,7 +29,7 @@
 
 Plonkr automates the setup work that comes after creating a machine. Describe users, groups, repositories and ordered tasks in a profile, then run it against a host you can already reach over SSH. The command is **plonk**.
 
-**Beta — no stable release yet.** The current version is **2026.11.0-beta.6**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
+**Beta — no stable release yet.** The current version is **2026.11.0-beta.7**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
 
 ## What you can do
 
@@ -81,6 +81,24 @@ go build -o plonk .
 On Windows, use `go build -o plonk.exe .`. Run `./plonk` on Linux or `.\plonk.exe` in PowerShell; the commands below use `go run .` so they work from the repository root on either platform.
 
 ## Try a profile
+
+Create your own editable setup with root-level profiles:
+
+```sh
+plonk init my-setup
+cd my-setup
+plonk validate main
+plonk run my-host main --dry-run
+```
+
+`plonk init` without a directory uses CWD. It creates `main.hcl`, `shared/`,
+`snippets/`, `scripts/`, `files/units/`, a local Git-ignored `.plonkr`, a variable
+example and a README. Existing files are never replaced; conflicts fail before
+starter files are written. The starter only inspects the target. Keep or remove
+examples as needed. The selected profile's `plonkr` block can override
+`snippets_dir`, `scripts_dir` and `files_dir` with paths inside the setup root.
+Use `script("inspect.sh")` to send a local POSIX shell script as one remote step.
+See [setup details](CLI.md#initialise-a-setup).
 
 Validate the included minimal example, then preview it without connecting:
 
@@ -156,7 +174,7 @@ The website and public docs live in `docs/`. Use `npm run check` to validate the
 
 ## Releases
 
-Plonkr uses CalVer: `YYYY.MM.PATCH`, with candidate versions such as `2026.11.0-beta.6`. Development happens on `develop`, candidates on `prerelease`, and stable releases on `main`. See [branches and release rules](BRANCHES.md).
+Plonkr uses CalVer: `YYYY.MM.PATCH`, with candidate versions such as `2026.11.0-beta.7`. Development happens on `develop`, candidates on `prerelease`, and stable releases on `main`. See [branches and release rules](BRANCHES.md).
 
 ## License
 

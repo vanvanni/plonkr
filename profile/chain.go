@@ -38,6 +38,13 @@ type compiledProfile struct {
 	depth int
 }
 
+func (l *profileLoader) layout() assetLayout {
+	if l.program != nil {
+		return l.program.layout
+	}
+	return defaultLayout()
+}
+
 // LoadProfile reads a named profile beneath base and compiles its dependencies.
 func LoadProfile(name, base string) (*Plan, error) {
 	program, err := PrepareProfile(name, base)

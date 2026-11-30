@@ -209,6 +209,35 @@ class Suite:
         check("EXPLICIT_LOCATION" in result.stdout and "Complete." in result.stdout,
               "Run command did not honor the explicit profile directory")
 
+    def init_setup(self):
+        workspace = self.scratch / "init-workspace"
+        default_env = dict(self.env)
+        default_env.pop("PLONK_PROFILES_DIR", None)
+        run(BINARY, "init", workspace, env=default_env)
+        check((workspace / "main.hcl").is_file(), "Init did not create root profile")
+        check((workspace / ".plonkr").stat().st_mode & 0o777 == 0o600,
+              "Init variables file is not private")
+        run(BINARY, "validate", "main", env=default_env, cwd=workspace)
+        result = run(BINARY, "run", self.host, "main", "--no-tui", env=default_env, cwd=workspace)
+        check("Complete." in result.stdout and "Host:" in result.stdout,
+              "Init starter did not run its local script over SSH")
+        before = (workspace / "main.hcl").read_bytes()
+        run(BINARY, "init", env=default_env, cwd=workspace, expected=1)
+        check((workspace / "main.hcl").read_bytes() == before, "Repeat init changed the profile")
+        for old, new in (("snippets", "steps"), ("scripts", "shell"), ("files", "templates")):
+            (workspace / old).rename(workspace / new)
+            text = (workspace / "main.hcl").read_text().replace('"' + old + '"', '"' + new + '"')
+            (workspace / "main.hcl").write_text(text)
+        # Add a target-side marker to prove relocated controller script bytes execute.
+        marker = self.scratch / "init-script-marker"
+        with (workspace / "shell/inspect.sh").open("a") as stream:
+            stream.write("printf init-script > " + shlex.quote(str(marker)) + "\n")
+        result = run(BINARY, "run", self.host, "main", "--no-tui", env=default_env, cwd=workspace)
+        check("Complete." in result.stdout and marker.read_text() == "init-script",
+              "Relocated assets did not run over SSH")
+        (workspace / "shell/inspect.sh").unlink()
+        run(BINARY, "validate", "main", env=default_env, cwd=workspace, expected=1)
+
     def subfolder_profiles(self):
         (self.profiles / "nested").mkdir()
         (self.profiles / "shared").mkdir()
@@ -1096,6 +1125,7 @@ def main():
             ("all shipped examples validate and preview", suite.examples_validate),
             ("minimal example over real SSH", suite.minimal_example),
             ("default, environment and explicit profile directory discovery", suite.profile_discovery),
+            ("init starter, private variables, conflicts, relocated assets and local scripts over SSH", suite.init_setup),
             ("subfolder names, root includes, merge once, paths, cycles and confinement", suite.subfolder_profiles),
             ("application example provisions accounts, private clone, key and unit", suite.app_example),
             ("deferred and explicit user/group creation", suite.deferred_accounts),
