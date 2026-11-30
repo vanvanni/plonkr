@@ -148,7 +148,7 @@ func TestOperationAndCancellation(t *testing.T) {
 }
 func TestSetInvariants(t *testing.T) {
 	_ = plugins.All()
-	for _, name := range []string{"run", "configuration", "plugin", "bad-name", "Fake", ""} {
+	for _, name := range []string{"run", "script", "plonkr", "configuration", "plugin", "bad-name", "Fake", ""} {
 		p := plugin.New(plugin.Spec[int]{Name: name, Configure: func(*plugin.Decoder) (int, error) { return 0, nil }})
 		if _, err := plugin.NewSet(p); err == nil {
 			t.Fatal(name)

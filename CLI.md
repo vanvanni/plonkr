@@ -32,6 +32,7 @@ go test -count=1 ./...
 
 Commands:
 
+- `plonk init [DIRECTORY]` — create an editable starter setup, defaulting to CWD. See [initialise a setup](#initialise-a-setup).
 - `plonk version` — print the CLI build version.
 - `plonk validate PROFILE [--profiles-dir DIR] [--arg NAME=VALUE ...]` — parse, validate, and preview the expanded plan without SSH. Fully offline, including plugin steps.
   With unresolved required arguments, checks argument contracts and lists missing inputs instead of printing a resolved plan. Supply repeatable `--arg name=value` to resolve them. Never prompts.
@@ -328,7 +329,9 @@ and bare `.hcl` lookup.
 Includes always resolve from the selected profiles root, never the including
 file's subfolder: `include = ["shared/base"]` and `include "shared/base" {}` both
 load `<profiles>/shared/base.hcl`. Snippets stay flat in `snippets/`, and templates
-stay in `files/` beneath that root. Reads remain confined with `os.Root`.
+stay in `files/` beneath that root by default; the selected profile's
+[`plonkr` block](#asset-directory-overrides) can change asset directories.
+Reads remain confined with `os.Root`.
 When selecting by explicit path, the file's directory is the default base;
 `--profiles-dir` overrides that base for dependencies. Prefer names for subfolder
 profiles, or provide `--profiles-dir` alongside a path. Unrelated profiles are
@@ -410,6 +413,80 @@ See [suite usage, coverage and debugging](acceptance/README.md).
 - Verified on Windows (`go1.27.0`, `CGO_ENABLED=0`): `go vet ./...`, `go test -count=1 ./...`, and `GOOS=linux GOARCH=amd64 go vet ./...` + Linux cross-build pass.
 - Verified by the opt-in suite from Windows: Ubuntu 24.04 guest, Go 1.26.0, Linux vet and the full race suite, and the real-SSH acceptance scenario groups (19 groups at beta.4, 2026-11-28). The VM is deleted after results are collected. The dated record is in [acceptance/README.md](acceptance/README.md); newer runs are recorded there as well.
 - Pending: suite launch from a Linux development host, native Windows OpenSSH transport, and Windows symlink-escape test (requires symlink privilege). The Linux guest covers symlink confinement through the existing package tests. These checks do not constitute a release or broad platform certification.
+
+## Initialise a setup
+
+`plonk init [DIRECTORY]` creates a complete editable starter, using CWD when no
+directory is supplied. It does not connect, install services or initialise Git.
+
+```text
+my-setup/
+├── .plonkr
+├── .plonkr.example
+├── .gitignore
+├── README.md
+├── main.hcl
+├── shared/
+│   └── base.hcl
+├── snippets/
+│   └── inspect.hcl
+├── scripts/
+│   └── inspect.sh
+└── files/
+    └── units/
+        └── example.service
+```
+
+Runnable profiles live at the setup root. `shared/` is a convention; includes
+may reference profiles anywhere under that root. The starter runs harmless
+`uname` and `id` inspections. The unit template is inactive. Delete unused
+examples and directories, and add profiles as needed.
+
+Existing files are never overwritten. Conflicts, including symlinked asset
+directories, fail before any starter files are written. A subsequent write error
+can leave a partial setup. Init creates `.plonkr` as mode `0600` on Unix and
+ignores it in the generated `.gitignore`; `.plonkr.example` contains comments
+only. An existing `.gitignore` is a conflict too; init does not rewrite it.
+
+From the setup directory, use `plonk validate main`, then
+`plonk run my-host main --dry-run` and `plonk run my-host main`.
+
+### Asset directory overrides
+
+The selected profile may declare one unlabelled block:
+
+```hcl
+plonkr {
+  snippets_dir = "snippets"
+  scripts_dir  = "scripts"
+  files_dir    = "files"
+}
+```
+
+These are the defaults even without the block. Each attribute is optional and
+must be a literal, portable slash-separated relative path within the setup root;
+for example `scripts_dir = "assets/shell"`. `.` is allowed. Traversal, absolute
+paths and Syncthing metadata paths are rejected; filesystem reads remain
+confined with `os.Root`. Settings apply to the whole dependency graph and are
+only allowed in the selected profile, never included profiles. They do not move
+files, change the profiles root or affect `.plonkr` discovery. Keep profiles at
+the root or select another root with the existing `--profiles-dir` option.
+
+### Local script files
+
+Inside a task's `script` list or a snippet's `commands`, use
+`script("inspect.sh")`. The filename is literal and relative to `scripts_dir`;
+nested paths are allowed. It expands to one remote shell command containing the
+file's bytes, with CRLF normalised to LF. Files must be regular, non-empty UTF-8,
+at most 1 MiB and contain no NUL. Scripts are read and checked during local
+preflight and retained for that run, including disabled references.
+
+Scripts run through the existing remote POSIX shell. Their shebang does not
+select an interpreter, and adjacent local files are not uploaded. Local execute
+permission is unnecessary. Script text is not an HCL template; shell `$NAME`
+and `${NAME}` are preserved. `$PLONK_NAME` uses the existing variable transport
+and masking. Scripts participate in flags, bypasses, previews and failure handling
+like inline commands. `script()` is not allowed in `setup`.
 
 ## Variables file
 

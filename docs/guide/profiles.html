@@ -38,8 +38,34 @@
 <a href="examples.html">Examples</a></nav></aside>
 <main class="article" id="main"><p class="kicker">docs / beta — no stable release yet</p><h1 id="overview">Profiles and locations</h1>
 <p class="lead">Keep setup instructions on the machine where you run <code>plonk</code>.</p><p>A <strong>profile</strong> describes setup for a target. A <strong>snippet</strong> is reusable work included by a profile. A <strong>template</strong> supplies the content of a managed file such as a service unit. Profiles may live in subfolders; snippets and templates live in their own directories beneath the profiles root.</p>
+<h2 id="init">Start a setup</h2>
+<p>Available in beta.7: <code>plonk init</code> creates an editable setup in the current directory; <code>plonk init my-setup</code> creates it in another directory. It never replaces existing files. A conflict fails before starter files are written, including when <code>.gitignore</code> already exists. A later write failure may leave a partial setup.</p>
+<pre><code class="language-text">my-setup/
+├── .plonkr
+├── .plonkr.example
+├── .gitignore
+├── README.md
+├── main.hcl
+├── shared/base.hcl
+├── snippets/inspect.hcl
+├── scripts/inspect.sh
+└── files/units/example.service</code></pre>
+<p>Profiles live at the setup root. <code>shared/</code> is a suggested home for reusable profiles; includes can reference other locations under the root. Keep, rename or delete examples. The starter only inspects the target; the unit template is inactive. The generated <code>.plonkr</code> contains comments, is Git-ignored and has mode <code>0600</code> on Unix. Keep real credentials there and commit only placeholders in <code>.plonkr.example</code>.</p>
+<pre><code class="language-sh">cd my-setup
+plonk validate main
+plonk run my-host main --dry-run
+plonk run my-host main</code></pre>
+<h2 id="layout">Customise asset directories</h2>
+<p>The selected root profile may contain one <code>plonkr</code> block. Its optional attributes default to:</p>
+<pre><code class="language-hcl">plonkr {
+  snippets_dir = "snippets"
+  scripts_dir  = "scripts"
+  files_dir    = "files"
+}</code></pre>
+<p>Use literal slash-separated paths relative to the setup root, such as <code>assets/scripts</code>; <code>.</code> is allowed. Absolute paths, traversal and Syncthing metadata paths are refused. Reads remain confined to the setup. The settings apply across includes; included profiles cannot set them. They do not change profile lookup or variables-file discovery.</p>
+<p>In a task's <code>script</code> list or a snippet's <code>commands</code>, <code>script("inspect.sh")</code> loads a controller-side file beneath <code>scripts_dir</code> as one remote POSIX shell step. The filename must be literal. Files are checked before connecting and must be non-empty UTF-8, at most 1 MiB, without NUL bytes. CRLF is normalised to LF. The shebang does not select an interpreter; adjacent local files are not uploaded and execute permission is unnecessary. Shell text is not an HCL template. <code>$PLONK_NAME</code> uses the existing <a href="variables.html">variables transport</a>. Flags and bypasses work as for inline commands.</p>
 <h2 id="windows">Windows profile location</h2>
-<p>In beta.6, the default is your <strong>current working directory</strong>. Change into your setup directory before running <code>plonk run HOST web</code> to load <code>web.hcl</code>. Each working directory can have its own profiles and <code>snippets/</code>. Create the files yourself; Plonkr does not create a setup automatically.</p>
+<p>The default is your <strong>current working directory</strong>. Change into your setup directory before running <code>plonk run HOST web</code> to load <code>web.hcl</code>. Each working directory can have its own profiles and assets. Use <code>plonk init</code> for a starter, or create files yourself; running a profile never creates a setup implicitly.</p>
 <h2 id="linux">Linux profile location</h2>
 <p>In beta.6, the default is your <strong>current working directory</strong>, with the same behavior as Windows. There is no search in parent directories. A snippets directory is optional when your profiles do not call snippets.</p>
 <h2 id="selection">Selecting a profiles directory</h2>
@@ -50,6 +76,8 @@
 <h2 id="paths">Local paths and target paths</h2>
 <p>A repository key source is a path on the controller. The repository checkout path and the installed key path are on the target. A Windows controller may therefore reference a Windows key file while preparing a Linux target.</p><p>Private key material belongs in the source key file, not inside a profile. Native Windows source-path handling must be verified before the Windows workflow is documented as supported.</p></main>
 <aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">Profiles and locations</a>
+<a href="#init">Start a setup</a>
+<a href="#layout">Customise asset directories</a>
 <a href="#windows">Windows profile location</a>
 <a href="#linux">Linux profile location</a>
 <a href="#selection">Selecting a profiles directory</a>

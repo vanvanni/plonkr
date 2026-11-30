@@ -1,0 +1,9 @@
+name = "Shared base"
+
+# Shared profiles can live anywhere beneath the setup root.
+tasks {
+  task "Describe target" {
+    order = 0
+    script = ["uname -s"]
+  }
+}

@@ -1,0 +1,15 @@
+name = "My setup"
+include = ["shared/base"]
+
+plonkr {
+  snippets_dir = "snippets"
+  scripts_dir  = "scripts"
+  files_dir    = "files"
+}
+
+tasks {
+  task "Inspect host" {
+    order = 10
+    script = [run("inspect"), script("inspect.sh")]
+  }
+}
