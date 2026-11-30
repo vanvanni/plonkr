@@ -15,6 +15,7 @@ import (
 // HCL can carry actions returned by functions, but profile expressions cannot
 // construct these values directly or disguise a shell command as managed setup.
 type action struct {
+	script    string
 	step      Step
 	flag      string
 	children  []cty.Value
@@ -53,8 +54,10 @@ func phaseContext(phase Phase) *hcl.EvalContext {
 	}
 	if phase == PhaseScript {
 		functions["run"] = actionFunction(1, true, runAction)
+		functions["script"] = actionFunction(1, false, scriptAction)
 	} else {
 		functions["run"] = wrongPhase("run", PhaseScript, PhaseSetup)
+		functions["script"] = wrongPhase("script", PhaseScript, PhaseSetup)
 	}
 	return &hcl.EvalContext{Functions: functions}
 }
@@ -191,6 +194,15 @@ func (d *stepDecoder) decode(value cty.Value, flags []string) error {
 	}
 	item := value.EncapsulatedValue().(*action)
 	switch {
+	case item.script != "":
+		if d.phase != PhaseScript {
+			return fmt.Errorf("script() is only allowed in script")
+		}
+		text, ok := d.loader.program.scripts[item.script]
+		if !ok {
+			return fmt.Errorf("script %q was not prepared", item.script)
+		}
+		return d.append(Step{Text: text}, flags)
 	case len(item.children) > 0 && item.flag == "":
 		for _, child := range item.children {
 			if err := d.decode(child, flags); err != nil {

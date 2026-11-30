@@ -19,6 +19,6 @@ func New(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.AddCommand(newRunCmd(), newValidateCmd(), newVersionCmd())
+	root.AddCommand(newInitCmd(), newRunCmd(), newValidateCmd(), newVersionCmd())
 	return root
 }

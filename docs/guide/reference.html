@@ -46,6 +46,7 @@ repository "your-repo" { ... } # any number
 unit "example.service" { ... } # any number
 tasks { ... }              # at most one</code></pre>
 <h2 id="top-level">Top-level keys</h2>
+<p>The selected profile may also contain one <code>plonkr</code> block with literal <code>snippets_dir</code>, <code>scripts_dir</code> and <code>files_dir</code> paths relative to the setup root. Defaults are <code>snippets</code>, <code>scripts</code> and <code>files</code>. See <a href="profiles.html#layout">asset directory overrides</a>. Included profiles cannot set this block.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Key</th><th>Type</th><th>What it does</th></tr></thead>
 <tbody>
@@ -236,6 +237,7 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
 <tr><td><code>repo("LABEL")</code></td><td>setup</td><td>Install the deploy key and clone a declared repository. An existing matching checkout is verified, not updated.</td></tr>
 <tr><td><code>unit("NAME")</code></td><td>setup</td><td>Install a declared unit file.</td></tr>
 <tr><td><code>run("SNIPPET", ...)</code></td><td>script</td><td>Insert the commands of one or more <a href="#snippets">snippets</a>.</td></tr>
+<tr><td><code>script("FILE")</code></td><td>script</td><td>Load a local POSIX shell script beneath <code>scripts_dir</code> as one remote shell step. The filename is literal; see <a href="profiles.html#layout">local scripts and directory settings</a>.</td></tr>
 <tr><td><code>run("SNIPPET", {input = value})</code></td><td>script</td><td>Call one snippet with explicit inputs; every declared input must be passed.</td></tr>
 <tr><td><code>shellquote(value)</code></td><td>value expressions</td><td>Quote a string as one complete POSIX shell argument. Do not add surrounding quotes.</td></tr>
 <tr><td><code>flag("NAME", STEP, ...)</code></td><td>setup, script</td><td>Run the steps only when <code>--NAME</code> is passed to <code>plonk run</code>; otherwise they are reported as skipped. Names are lowercase with <code>-</code>. Names of built-in options are reserved and rejected when the profile is loaded: <code>help</code>, <code>tty</code>, <code>dry-run</code>, <code>no-tui</code>, <code>profiles-dir</code>, <code>bypass</code>, <code>version</code>, <code>auto-approve</code>, <code>force</code> and <code>arg</code>.</td></tr>

@@ -16,6 +16,8 @@ import (
 // Program is a parsed, structurally checked profile graph. Bind resolves its inputs
 // into a fully validated Plan. Sources are read once per preparation.
 type Program struct {
+	layout         assetLayout
+	scripts        map[string]string
 	variableNames  map[string]bool
 	selectedFlags  map[string]bool
 	selectedBypass map[string]bool
@@ -60,7 +62,9 @@ func Prepare(source []byte, filename, base string, sets ...plugin.Set) (*Program
 	if len(sets) > 0 {
 		p.plugins = sets[0]
 	}
-	l := profileLoader{base: base}
+	p.layout = defaultLayout()
+	p.scripts = map[string]string{}
+	l := profileLoader{base: base, program: p}
 	defer l.close()
 	if err := p.readDocument(&l, source, filename, nil); err != nil {
 		return nil, err
@@ -125,6 +129,9 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 	}
 	body, err := parseBody(source, filename)
 	if err != nil {
+		return err
+	}
+	if err := p.readLayout(body, filename == p.entry); err != nil {
 		return err
 	}
 	if err := p.checkVariableLocations(body, ""); err != nil {
@@ -337,6 +344,8 @@ func (p *Program) checkExpression(l *profileLoader, expr hclsyntax.Expression, c
 			p.flags[value.AsString()] = true
 		case "run":
 			checkErr = p.checkRun(l, call, ctx, stack)
+		case "script":
+			checkErr = p.checkScript(l, call)
 		}
 		return nil
 	})
@@ -464,7 +473,8 @@ func (d *profileDocument) stripped() *hclsyntax.Body {
 	body.Attributes = maps.Clone(d.body.Attributes)
 	body.Blocks = hclsyntax.Blocks{}
 	for _, block := range d.body.Blocks {
-		if block.Type != "arguments" && block.Type != "include" && !slices.Contains(d.pluginBlocks, block) {
+		if block.Type != "arguments" && block.Type != "include" && block.Type != "plonkr" &&
+			!slices.Contains(d.pluginBlocks, block) {
 			body.Blocks = append(body.Blocks, block)
 		}
 	}
