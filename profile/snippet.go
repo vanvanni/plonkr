@@ -29,7 +29,7 @@ func (l *profileLoader) loadSnippets() error {
 	if err != nil {
 		return err
 	}
-	snippets, err := root.OpenRoot("snippets")
+	snippets, err := root.OpenRoot(l.layout().snippets)
 	if err != nil {
 		if os.IsNotExist(err) {
 			l.snippets = map[string]snippet{}
@@ -51,7 +51,7 @@ func (l *profileLoader) loadSnippets() error {
 		if err != nil {
 			return fmt.Errorf("read snippet file %q: %w", entry.Name(), err)
 		}
-		body, err := parseBody(source, filepath.Join(l.base, "snippets", entry.Name()))
+		body, err := parseBody(source, filepath.Join(l.base, l.layout().snippets, entry.Name()))
 		if err != nil {
 			return err
 		}

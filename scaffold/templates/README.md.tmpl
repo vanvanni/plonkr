@@ -1,0 +1,41 @@
+# My Plonkr setup
+
+Run commands from this directory:
+
+```sh
+plonk validate main
+plonk run my-host main --dry-run
+plonk run my-host main
+```
+
+Replace `my-host` with your SSH alias or `user@host`. The starter only inspects
+the target (`uname` and `id`); it makes no account or service changes.
+
+Runnable profiles live at the root. `shared/` is a suggested home for included
+profiles, not a requirement. Includes always resolve from this setup root.
+`include = ["shared/base"]` loads `shared/base.hcl`.
+
+The selected profile's optional `plonkr` block sets `snippets_dir`, `scripts_dir`
+and `files_dir`. Paths are relative to the setup root and must stay within it.
+Settings apply to the whole include graph; included profiles cannot set them.
+Without a block the directories default to `snippets/`, `scripts/` and `files/`.
+
+- `run("inspect")` expands an HCL snippet from `snippets/`.
+- `script("inspect.sh")` reads a local UTF-8 script from `scripts/` and sends its
+  content as one remote POSIX shell step. It is not evaluated as HCL, and its
+  shebang does not select an interpreter. Use POSIX shell syntax. Local files
+  next to the script are not automatically uploaded.
+- Unit `source = "units/example.service"` reads from `files/`. The provided
+  example is inactive until a profile declares and installs it.
+
+Keep, rename or delete examples as needed. Only referenced scripts, includes
+and templates are required. Snippet files in the selected directory must be valid
+when snippets are used. You may remove unused directories and layout settings.
+
+`.plonkr` contains local variables and secrets and is Git-ignored. Commit only
+`.plonkr.example` with placeholders. On Unix keep `.plonkr` mode `0600`.
+Use `$PLONK_NAME` in shell commands and `plonk.name` in supported HCL attributes.
+Layout settings are literal values in `main.hcl`, independent of secrets.
+
+`plonk init` never replaces existing files. Resolve reported conflicts yourself
+or initialise another directory. A write failure may leave a partial setup.

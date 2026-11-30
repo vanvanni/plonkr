@@ -104,6 +104,8 @@ var Label = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 var reserved = map[string]bool{}
 
 func init() {
+	reserved["plonkr"] = true
+	reserved["script"] = true
 	for _, n := range []string{"plugin", "name", "include", "arguments", "environment", "configuration", "repository", "unit", "tasks", "task", "lock", "group", "user", "repo", "log", "flag", "run", "wait", "ssh_connect", "wait_ssh", "wait_until", "shellquote", "args", "env", "plonk"} {
 		reserved[n] = true
 	}

@@ -220,9 +220,11 @@ func sourceArchive(root, destination string) (err error) {
 		if d.IsDir() {
 			// The module shares its root with the website. Do not copy public
 			// assets, editable designs, generated output or workspace tooling.
-			switch name {
-			case "docs", "scripts", "dist", "node_modules", ".github", ".agents", ".claude":
-				return filepath.SkipDir
+			if filepath.Dir(path) == root {
+				switch name {
+				case "docs", "scripts", "dist", "node_modules", ".github", ".agents", ".claude":
+					return filepath.SkipDir
+				}
 			}
 			return nil
 		}
