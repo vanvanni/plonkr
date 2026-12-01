@@ -125,6 +125,9 @@ func (p *compiledProfile) include(name string, child compiledProfile) ([]Task, e
 	includeResources(p.plan.Units, child.plan.Units, name, OpUnit)
 	var ordered []Task
 	for _, task := range child.plan.Tasks {
+		if task.Source == "" {
+			task.Source = name
+		}
 		task.Steps = slices.Clone(task.Steps)
 		for i := range task.Steps {
 			step := &task.Steps[i]

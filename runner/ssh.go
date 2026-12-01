@@ -22,6 +22,8 @@ type Variable struct {
 // SSH delegates configuration, authentication, and host-key verification to OpenSSH.
 // It never disables host-key checking or invokes a local shell.
 type SSH struct {
+	HostKeys       *HostKeys
+	hostKeyOptions []string
 	Variables      []Variable
 	Host           string
 	TTY            bool
@@ -59,6 +61,13 @@ func (s SSH) execute(ctx context.Context, command string, input io.Reader, stdou
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if s.HostKeys != nil {
+		options, err := s.HostKeys.verify(ctx, s)
+		if err != nil {
+			return err
+		}
+		s.hostKeyOptions = options
+	}
 	var finishInput func() error
 	if len(s.Variables) > 0 {
 		if s.TTY {
@@ -88,6 +97,7 @@ func (s SSH) execute(ctx context.Context, command string, input io.Reader, stdou
 		seconds := max(1, int(s.ConnectTimeout/time.Second))
 		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", seconds))
 	}
+	args = append(args, s.hostKeyOptions...)
 	// SSH concatenates remote argv into a single shell command; quote the entire
 	// script explicitly for remote sh, preserving embedded quotes and newlines.
 	remote := "sh -ec '" + strings.ReplaceAll(command, "'", `'"'"'`) + "'"

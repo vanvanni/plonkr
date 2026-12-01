@@ -227,7 +227,7 @@ func TestSummaryEdges(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer l.Finish(nil, false)
-		if got := l.Summary(nil, false); !strings.HasPrefix(got, "plonk · h · Empty · Complete.\nTotal: 0 steps\n") {
+		if got := l.Summary(nil, false); !strings.Contains(got, "Complete.\n") || !strings.Contains(got, "Total: 0 steps\n") {
 			t.Fatalf("summary = %q", got)
 		}
 	})
@@ -239,7 +239,7 @@ func TestSummaryEdges(t *testing.T) {
 		defer l.Finish(nil, false)
 		_, _ = l.Event(runner.Event{Kind: runner.TaskStarted, Task: 0})
 		got := l.Summary(nil, false)
-		if !strings.Contains(got, "(pending)") || strings.Contains(got, "(running)") {
+		if !strings.Contains(got, "pending   [1] T") || strings.Contains(got, "\n  running") {
 			t.Fatalf("summary = %q", got)
 		}
 	})

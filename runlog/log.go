@@ -17,12 +17,16 @@ import (
 )
 
 type taskProgress struct {
-	status runner.Status
-	steps  []runner.Status
+	started  time.Time
+	duration time.Duration
+	status   runner.Status
+	steps    []runner.Status
 }
 
 // Log owns the run's file. Serialize calls to Event, Summary, and Finish.
 type Log struct {
+	started   time.Time
+	finished  time.Time
 	Path      string
 	file      *os.File
 	heading   string
@@ -61,7 +65,8 @@ func Open(dir, host, profileRef string, plan *profile.Plan) (*Log, error) {
 		label = profileRef
 	}
 	l := &Log{
-		Path: file.Name(), file: file, plan: plan, lineStart: true,
+		started: time.Now(),
+		Path:    file.Name(), file: file, plan: plan, lineStart: true,
 		heading: fmt.Sprintf("plonk · %s · %s", singleLine(plan.Secrets.Text(host)), singleLine(plan.Secrets.Text(label))),
 		tasks:   make([]taskProgress, len(plan.Tasks)),
 		stdout:  newCleaner(), stderr: newCleaner(),
@@ -98,10 +103,14 @@ func (l *Log) line(s string) {
 }
 
 func taskLabel(task profile.Task) string {
-	if task.Baseline {
-		return "[config] " + singleLine(task.Name)
+	prefix := ""
+	if task.Source != "" {
+		prefix = singleLine(task.Source) + " -> "
 	}
-	return fmt.Sprintf("[%d] %s", task.Order, singleLine(task.Name))
+	if task.Baseline {
+		return prefix + "[config] " + singleLine(task.Name)
+	}
+	return prefix + fmt.Sprintf("[%d] %s", task.Order, singleLine(task.Name))
 }
 
 // Event records an event and returns a sanitized copy for display.
@@ -133,6 +142,7 @@ func (l *Log) Event(e runner.Event) (runner.Event, error) {
 	task := &l.tasks[e.Task]
 	switch e.Kind {
 	case runner.TaskStarted:
+		task.started = time.Now()
 		task.status = runner.StatusRunning
 		l.line(l.taskLabel(l.plan.Tasks[e.Task]))
 	case runner.StepStarted:
@@ -149,6 +159,9 @@ func (l *Log) Event(e runner.Event) (runner.Event, error) {
 	case runner.StepDone, runner.TaskDone:
 		detail := singleLine(e.Text)
 		if e.Kind == runner.TaskDone {
+			if !task.started.IsZero() {
+				task.duration = time.Since(task.started)
+			}
 			task.status = e.Status
 			if detail == "" {
 				detail = taskLabel(l.plan.Tasks[e.Task])
@@ -167,7 +180,7 @@ func (l *Log) Event(e runner.Event) (runner.Event, error) {
 // Summary reports the task outcomes and step totals recorded so far.
 func (l *Log) Summary(runErr error, dry bool) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s · %s\n", l.heading, l.overall(runErr, dry))
+	fmt.Fprintf(&b, "%s · %s\n\n", l.heading, l.overall(runErr, dry))
 	var total runner.Counts
 	for i, task := range l.tasks {
 		var counts runner.Counts
@@ -179,10 +192,29 @@ func (l *Log) Summary(runErr error, dry bool) string {
 		if status == runner.StatusRunning {
 			status = runner.StatusPending
 		}
-		fmt.Fprintf(&b, "  %s: %s (%s)\n", taskLabel(l.plan.Tasks[i]), countText(counts), status)
+		duration := ""
+		if !task.started.IsZero() {
+			duration = " · " + Duration(task.duration)
+		}
+		fmt.Fprintf(&b, "  %-9s %s%s\n              %s\n", status, l.taskLabel(l.plan.Tasks[i]), duration, countText(counts))
 	}
-	fmt.Fprintf(&b, "Total: %s\nLog: %s\n", countText(total), safe(l.Path))
+	end := l.finished
+	if end.IsZero() {
+		end = time.Now()
+	}
+	fmt.Fprintf(&b, "\nTotal: %s\nDuration: %s\nLog: %s\n", countText(total), Duration(end.Sub(l.started)), safe(l.Path))
+	if runErr != nil {
+		fmt.Fprintf(&b, "Failure: %s\n", singleLine(l.plan.Secrets.Text(runErr.Error())))
+		if total.Pending > 0 {
+			fmt.Fprintln(&b, "Remaining steps were not run. No rollback was performed.")
+		}
+	}
 	return l.plan.Secrets.Text(b.String())
+}
+
+// Duration formats elapsed time consistently for live and saved output.
+func Duration(d time.Duration) string {
+	return max(time.Duration(0), d).Round(100 * time.Millisecond).String()
 }
 
 func (l *Log) overall(runErr error, dry bool) string {
@@ -243,6 +275,7 @@ func countText(c runner.Counts) string {
 
 // Finish writes the summary, syncs the log, and closes it.
 func (l *Log) Finish(runErr error, dry bool) error {
+	l.finished = time.Now()
 	l.line("")
 	l.write(l.Summary(runErr, dry))
 	if runErr != nil {

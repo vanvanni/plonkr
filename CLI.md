@@ -241,7 +241,9 @@ succeeds. Attempts start immediately, then every 5 seconds (or the timeout
 when shorter), without overlapping. Each probe is bounded by the remaining
 time, with SSH ConnectTimeout at most 10 seconds. Probes always disable PTYs
 and use BatchMode=yes, even with `--tty`. Connection, discovery and
-authentication failures retry. Host-key verification failures stop immediately.
+authentication failures retry. In a controller terminal, an unknown or changed
+target host key prompts for approval with its SHA-256 fingerprint. A refusal stops
+the connection. Without a terminal, host-key verification failures stop immediately.
 Verify identities before using `StrictHostKeyChecking accept-new` for trusted
 new lab addresses or removing a verified stale key with `ssh-keygen -R HOST`.
 Plonkr preserves the existing host-key policy.
@@ -345,6 +347,23 @@ not executed.
 - **Checkout directory**: when the checkout path does not exist and the repository user cannot create it (for example `/srv/app` under a root-owned `/srv`), `plonk` creates the directory for that user first, provided the SSH login is root or has passwordless sudo. An empty existing directory is accepted as a clone target. A non-empty directory that is not the expected repository is still refused.
 - **Profile files**: Windows (CRLF) line endings in profiles, snippets and unit templates are normalised to LF, so commands and unit files never carry a carriage return to the target.
 - **Plain output**: `--no-tui` and piped runs print `[completed]`, `[failed]`, `[cancelled]`, `[skipped]`, `[bypassed]` and `[planned]` for each step, matching the run log.
+
+Session output (2026.12.0-beta.1): included tasks show their source reference,
+for example `shared/base -> [10] Install Dependencies`, in the live screen, plain
+output and journal. Transitive includes retain their original reference; the
+selected profile's own tasks have no prefix. The live screen shows run and active
+task time. The final summary and saved log show task outcomes, task durations,
+step totals, total elapsed time, the log path and failure details when present.
+
+In a controller terminal, Plonkr checks the target connection before sending task
+commands or variable input. Unknown or changed host keys show their key type and
+SHA-256 fingerprint and ask `Trust this key for this run and continue? [y/N]`.
+Check the fingerprint through a trusted channel before answering yes. Approval
+pins that exact key in a private temporary file for this run; existing
+`known_hosts` entries are preserved, so subsequent runs may ask again. Neither
+`--force` nor `--auto-approve` grants host identity approval. Unattended runs keep
+OpenSSH's configured trust policy and cannot answer this prompt. Runtime
+`ssh_connect` profiles use plain output to keep approval prompts visible.
 
 Note: if `ssh` connects as a non-root user different from `repository.user`, stdin passes through `sudo -n -H -u`, so connecting directly as `root` or `repository.user` avoids target sudo input logging.
 

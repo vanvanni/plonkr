@@ -58,6 +58,20 @@ func TestWaitElapsedDisplay(t *testing.T) {
 	}
 }
 
+func TestIncludedTaskAndElapsedTime(t *testing.T) {
+	plan := &profile.Plan{Tasks: []profile.Task{{Source: "shared/base", Name: "Update", Steps: []profile.Step{{Text: "true"}}}}}
+	m := newModel("host", plan, func() {})
+	m.started = time.Now().Add(-3 * time.Second)
+	m.event(runner.Event{Kind: runner.TaskStarted})
+	m.tasks[0].started = time.Now().Add(-2 * time.Second)
+	view := m.View()
+	for _, text := range []string{"shared/base -> [0] Update", "Executing · 3s", "1 pending  2s"} {
+		if !strings.Contains(view, text) {
+			t.Fatalf("missing %q: %s", text, view)
+		}
+	}
+}
+
 func TestViewStatusAndCounts(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	for _, tc := range []struct {
