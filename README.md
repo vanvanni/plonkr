@@ -29,7 +29,7 @@
 
 Plonkr automates the setup work that comes after creating a machine. Describe users, groups, repositories and ordered tasks in a profile, then run it against a host you can already reach over SSH. The command is **plonk**.
 
-**Beta — no stable release yet.** The current version is **2026.11.0-beta.7**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
+**Beta — no stable release yet.** The current version is **2026.12.0-beta.1**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
 
 ## What you can do
 
@@ -143,7 +143,7 @@ Named profiles load from your current working directory on Linux and Windows. Ke
 
 Repository keys reference an absolute file path on your controller. Plonkr preserves that file's bytes and installs a private copy directly as `~/.ssh/plonkr-REPOSITORY.key` for the target user. A different existing key triggers a warning and an approval prompt. `--auto-approve` allows unattended replacement; identical keys do not prompt. The beta requires unencrypted keys.
 
-Repository Git connections automatically accept unknown or changed SSH host keys, without verifying server identity against `known_hosts`. The controller-to-target connection follows your existing OpenSSH policy.
+Repository Git connections automatically accept unknown or changed SSH host keys, without verifying server identity against `known_hosts`. The controller-to-target connection follows your existing OpenSSH policy. Terminal runs offer explicit, default-no approval for unknown or changed target keys, displaying the fingerprint and pinning the approved key for that run without replacing existing trust files.
 
 Each keyed repository gets its own SSH alias, such as `your-repo.github.com`, in
 the target user's `~/.ssh/config`. The alias selects its deploy key; Git uses it
@@ -174,7 +174,7 @@ The website and public docs live in `docs/`. Use `npm run check` to validate the
 
 ## Releases
 
-Plonkr uses CalVer: `YYYY.MM.PATCH`, with candidate versions such as `2026.11.0-beta.7`. Development happens on `develop`, candidates on `prerelease`, and stable releases on `main`. See [branches and release rules](BRANCHES.md).
+Plonkr uses CalVer: `YYYY.MM.PATCH`, with candidate versions such as `2026.12.0-beta.1`. Development happens on `develop`, candidates on `prerelease`, and stable releases on `main`. See [branches and release rules](BRANCHES.md).
 
 ## License
 

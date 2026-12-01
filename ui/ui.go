@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/vanvanni/plonkr/profile"
+	"github.com/vanvanni/plonkr/runlog"
 	"github.com/vanvanni/plonkr/runner"
 )
 
@@ -24,11 +25,15 @@ type finished struct{ err error }
 type tick struct{}
 
 type taskProgress struct {
-	status runner.Status
-	steps  []runner.Status
+	started  time.Time
+	duration time.Duration
+	status   runner.Status
+	steps    []runner.Status
 }
 
 type model struct {
+	started              time.Time
+	ended                time.Time
 	host                 string
 	plan                 *profile.Plan
 	tasks                []taskProgress
@@ -45,7 +50,8 @@ type model struct {
 
 func newModel(host string, plan *profile.Plan, cancel context.CancelFunc) *model {
 	m := &model{
-		host: host, plan: plan, cancel: cancel, active: -1, width: 90, height: 28,
+		started: time.Now(),
+		host:    host, plan: plan, cancel: cancel, active: -1, width: 90, height: 28,
 		tasks: make([]taskProgress, len(plan.Tasks)),
 	}
 	for i, task := range plan.Tasks {
@@ -96,6 +102,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.event(msg)
 		return m, m.receive()
 	case finished:
+		m.ended = time.Now()
 		m.complete = true
 		m.err = msg.err
 		return m, tea.Quit
@@ -121,6 +128,7 @@ func (m *model) event(e runner.Event) {
 	task := &m.tasks[e.Task]
 	switch e.Kind {
 	case runner.TaskStarted:
+		task.started = time.Now()
 		m.active = e.Task
 		m.command = ""
 		task.status = runner.StatusRunning
@@ -145,6 +153,9 @@ func (m *model) event(e runner.Event) {
 			task.steps[e.Step] = e.Status
 		}
 	case runner.TaskDone:
+		if !task.started.IsZero() {
+			task.duration = time.Since(task.started)
+		}
 		m.active = e.Task
 		task.status = e.Status
 	}
@@ -265,7 +276,11 @@ func (m *model) View() string {
 	if m.plan.Name != "" {
 		heading += " · " + singleLine(m.plan.Secrets.Text(m.plan.Name))
 	}
-	lines := []string{heading + " · " + status, ""}
+	endTime := m.ended
+	if endTime.IsZero() {
+		endTime = time.Now()
+	}
+	lines := []string{heading + " · " + status + " · " + runlog.Duration(endTime.Sub(m.started)), ""}
 	budget := max(1, m.height/3)
 	start := max(0, m.active-budget+1)
 	end := min(len(m.tasks), start+budget)
@@ -278,9 +293,19 @@ func (m *model) View() string {
 		if task.Baseline {
 			label = "[config]"
 		}
+		if task.Source != "" {
+			label = singleLine(m.plan.Secrets.Text(task.Source)) + " -> " + label
+		}
 		line := fmt.Sprintf("%s %s %s", taskIcon(progress.status, m.frame), label, singleLine(m.plan.Secrets.Text(task.Name)))
 		if counts := taskCounts(progress.steps); counts != "" {
 			line += "  " + muted.Render(counts)
+		}
+		if !progress.started.IsZero() {
+			d := progress.duration
+			if progress.status == runner.StatusRunning {
+				d = time.Since(progress.started)
+			}
+			line += "  " + muted.Render(runlog.Duration(d))
 		}
 		lines = append(lines, line)
 	}

@@ -11,7 +11,32 @@ import (
 	"github.com/muesli/cancelreader"
 	"github.com/vanvanni/plonkr/plugin"
 	"github.com/vanvanni/plonkr/profile"
+	"github.com/vanvanni/plonkr/ui"
 )
+
+func approveHostKey(ctx context.Context, host, fingerprint string, in io.Reader, out io.Writer, interactive bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(out, "\nSSH cannot verify the host key for %s (unknown or changed).\nPresented key: %s\nA changed key can mean the host was rebuilt or the connection is being intercepted.\nVerify this fingerprint through a trusted channel.\n", ui.MessageText(host, "", false), ui.MessageText(fingerprint, "", false))
+	if err != nil {
+		return err
+	}
+	if !interactive {
+		return errors.New("SSH host key requires interactive approval; rerun in a terminal (--force and --auto-approve do not approve host identity)")
+	}
+	if _, err := fmt.Fprint(out, "Trust this key for this run and continue? [y/N]: "); err != nil {
+		return err
+	}
+	if err := readApproval(ctx, in, out); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return err
+		}
+		return errors.New("SSH host key not approved; no task command was sent")
+	}
+	_, err = fmt.Fprintln(out, "Host key approved for this run. Existing known_hosts entries are unchanged.")
+	return err
+}
 
 func approveKeyReplacement(ctx context.Context, repo profile.Repository, in io.Reader, out io.Writer, auto bool) error {
 	if err := ctx.Err(); err != nil {

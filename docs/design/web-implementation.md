@@ -186,3 +186,11 @@ includes, name limits and explicit file path classification for beta.4. Version
 examples use beta.4. The existing Pegs identity and page styles are retained.
 Static validation and the website build passed (9 HTML pages, 244 local links
 and assets). No new browser layout or accessibility verification was performed.
+
+### Session results and target host approval, 2026-12-01
+
+The execution guide documents the beta.1 task-source labels, run/task durations and
+the final result summary. It documents default-no target host-key approval and
+session-only pinning. Existing terminal demo assets are unchanged and do not yet
+illustrate this output. Static website validation passed (10 pages, 301 local
+links/assets). No new browser layout or accessibility verification was performed.
