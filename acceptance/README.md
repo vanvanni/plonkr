@@ -1,5 +1,34 @@
 # Opt-in Multipass acceptance suite
 
+Separate live provider check (2026-12-01, unreleased): Proxmox VE 9.2.21 with
+Ubuntu 26.04 LXC, Windows amd64/Go 1.27.0/native OpenSSH 9.5p2. Verified actual
+creation/start, static/DHCP discovery and authenticated SSH, unchanged reruns,
+memory update, identity and unapproved-delete refusal, graceful approved deletion,
+warning-only task completion, network changes, static persistence after reboot,
+and fresh static creation. TLS and guest SSH keys were pinned; controller SSH
+configuration and keys were isolated. All disposable containers/disks and
+temporary credentials were removed, with existing guest inventory unchanged.
+The check found and fixed `WARNINGS: N` being treated as failure. The example
+enables nesting for Ubuntu 26.04/systemd 259; the provider default remains false.
+This focused live check is narrower than a full native Windows acceptance suite.
+
+The post-fix full Multipass rerun passed in 527 seconds: native vet/package
+checks, Linux vet/race checks and 23/23 SSH scenario groups. The simulated
+Proxmox creation returns a warning-only result; the scenario requires its
+warning details to be visible while creation/start and SSH complete normally.
+All 10 final changed source/test/example hashes matched the guest before the
+acceptance binary was built. The disposable VM was removed. Website check/build
+passed (10 pages, 303 local links/assets).
+
+Proxmox provider verification (2026-12-01, unreleased): the final suite passed
+all 23 scenario groups in 572 seconds on Ubuntu 24.04/Go 1.26.0, including native
+checks, Linux vet/race checks and website validation. The new group runs the
+shipped Proxmox example through a simulated HTTPS API and actual SSH, covering
+create/start, delayed DHCP discovery, repeat-run idempotence, a static network
+update and token redaction. The first pass exposed a cancellation-fixture counter
+race; the corrected tests passed the full rerun. Both disposable VMs were removed.
+Live Proxmox/Ubuntu 26.04 LXC and native Windows SSH remain unverified.
+
 Session improvements verification (2026-12-01, 2026.12.0-beta.1): all 22 scenario
 groups passed in 552 seconds on Ubuntu 24.04/Go 1.26.0, with native checks,
 Linux vet/race checks and website validation. The new real-terminal scenario
@@ -97,7 +126,15 @@ timezone and result reporting. The application example is copied into scratch
 and its external repository/key/host-trust placeholders are replaced with fixture
 values; the checked-in example stays unchanged.
 
-The 22 guest scenario groups cover:
+The 23 guest scenario groups cover:
+
+- Proxmox LXC provider: the shipped nested example against a simulated, pinned
+  HTTPS API, read-only preview, create/start, idempotent rerun, delayed DHCP
+  discovery, static network updates, token redaction and actual authenticated
+  SSH into the disposable VM. This does not verify a live Proxmox host or an
+  Ubuntu 26.04 LXC template. Provider Go tests cover identity conflicts,
+  destructive approval, task failures/cancellation, TLS boundaries and pending
+  restart changes and successful warning-only task results.
 
 - Target host trust: default-no approval for unknown and changed keys in a real
   terminal, approval continuing into the TUI, refusal before task execution,

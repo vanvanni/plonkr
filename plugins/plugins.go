@@ -1,11 +1,14 @@
 // Package plugins is the composition list of first-party integrations.
 package plugins
 
-import "github.com/vanvanni/plonkr/plugin"
+import (
+	"github.com/vanvanni/plonkr/plugin"
+	"github.com/vanvanni/plonkr/plugins/proxmox"
+)
 
-// All currently returns an empty set: provider implementations ship separately.
+// All returns the compiled-in first-party providers.
 func All() plugin.Set {
-	s, err := plugin.NewSet()
+	s, err := plugin.NewSet(proxmox.Plugin())
 	if err != nil {
 		panic(err)
 	}

@@ -13,7 +13,7 @@ The CLI is written in Go (`go 1.26.0` module floor).
 - `runner/`: Sequential execution engine, unified step/task/run status model (`pending`, `running`, `completed`, `failed`, `skipped`, `bypassed`, `planned`, `cancelled`), and OpenSSH subprocess transport.
 - `provision/`: Target Linux POSIX shell generators for groups, users, timezone, direct deploy-key installation (`~/.ssh/plonkr-<name>.key`), managed SSH config aliases, repository checkout/verification, systemd unit installation, lock state and waits.
 - `plugin/`: Framework for compiled-in provider plugins (descriptors, typed HCL decoding, object lifecycle, approvals); `plugin/plugintest` holds test helpers for providers.
-- `plugins/`: Registry of compiled-in providers (`plugins.All()`); empty in beta.6.
+- `plugins/`: Registry of compiled-in providers (`plugins.All()`); `plugins/proxmox` implements Proxmox LXC.
 - `secret/`: Sensitive value type and output redaction for plans, errors and journals, including a streaming writer that handles credentials split across writes.
 - `posix/`: Shared Linux name, path, shell-quoting and privilege-wrapping primitives.
 - `runlog/`: Private append-only run journal with streaming ANSI/control sanitization and durable summary output.
@@ -231,8 +231,8 @@ Exactly one of `host` or `source` is required. `source = "provider.definition"`
 asks that provider to discover the named machine's SSH address at runtime.
 The optional `user` overrides a discovered login user. Discovery is read-only
 and shares the connection timeout; creation/start operations belong in earlier
-plugin tasks. **No provider ships yet**; provider sources require a future
-compiled-in provider supporting SSH discovery. There is no implicit selection
+plugin tasks. Since 2026.12.0-beta.2, the Proxmox provider supports LXC discovery with
+`source = "proxmox.LABEL"`. There is no implicit selection
 of the previous plugin's machine.
 
 `timeout` defaults to `"3m"`, using the same 1s–1h limits as wait. It is a
@@ -271,8 +271,8 @@ checks can be written as ordinary shell scripts when needed.
 ## Plugins (framework)
 
 Beta.5 adds the internal framework for first-party, compiled-in integrations.
-**No provider is included yet.** Proxmox and the `.plonkr` environment file
-remain separate proposed features; no example profile uses them yet.
+2026.12.0-beta.2 includes the first provider, Proxmox LXC. See
+[the example](examples/proxmox/README.md) and [provider reference](#proxmox-lxc).
 
 Providers register a typed descriptor in `plugins.All()`. Profiles load them
 with `plugin "provider" { ... }`, declare `provider "label" { action = "object" ... }`,
@@ -307,8 +307,98 @@ block exists, including disabled work. Before an explicit connection succeeds,
 a plugin target handle refuses SSH; dry-run target handles always refuse SSH.
 
 The offline plugin tests exercise lifecycle branches with a fake HTTP API;
-there is no claim of live Proxmox verification. `plugin/plugintest` provides HCL
+separate live Proxmox checks are described below. `plugin/plugintest` provides HCL
 decoding, target recording and approval recording helpers for future providers.
+
+## Proxmox LXC
+
+**Introduced in 2026.12.0-beta.2.** Live creation, static/DHCP discovery, repeat runs, updates and SSH have
+been exercised on Proxmox VE 9.2.21 with Ubuntu 26.04 from a Windows controller.
+Other Proxmox/guest versions remain unverified.
+Use 2026.12.0-beta.2 or newer. Start with [the example](examples/proxmox/web.hcl)
+and [setup instructions](examples/proxmox/README.md).
+
+```hcl
+plugin "proxmox" {
+  endpoint     = "https://pve.lan:8006"
+  token_id     = "plonkr@pve!deploy"
+  token_secret = plonk.proxmox_token
+}
+```
+
+Plugin settings:
+
+| Attribute | Required/default | Meaning |
+| --- | --- | --- |
+| `endpoint` | required | HTTPS origin, optionally ending in `/api2/json`. No embedded credentials, query or fragment. |
+| `token_id` | required | Full `USER@REALM!TOKEN` ID. |
+| `token_secret` | required, sensitive | API token secret, preferably from `.plonkr`. |
+| `tls_fingerprint` | system CA validation | Optional SHA-256 leaf certificate fingerprint, hex with optional colons. Pins that certificate instead of CA/hostname validation; obtain it through a trusted channel. No insecure TLS switch. |
+| `timeout` | `"10m"` | Maximum per read or create/update/delete operation, 1s–1h. Each HTTP request also has a 30s limit. |
+
+Declare `proxmox "LABEL" { action = "lxc_create", ... }` and call
+`proxmox("LABEL")` in a task's `setup`. Despite its explicit action name,
+`lxc_create` is a managed-object action: matching reruns are safe.
+
+| Attribute | Required/default | Meaning |
+| --- | --- | --- |
+| `node`, `vmid` | required, static | Node name and cluster-wide ID (100–999999999). A conflicting type/node/identity is refused. |
+| `template` | required | Exact existing `STORAGE:vztmpl/FILENAME` archive. No automatic download or latest-version selection. Changing it forces replacement. |
+| `hostname` | definition label | Guest hostname. Must contain valid DNS labels. |
+| `cores`, `memory` | required | Positive CPU count and RAM in MiB (minimum 16 MiB). |
+| `rootfs` | required | `{ storage = "local-lvm", size = 16 }`; size is whole GiB. Storage or size changes force replacement in this first implementation. |
+| `network` | required | `{ bridge = "vmbr0", ip = "dhcp" }`, or a static IPv4 CIDR with optional `gateway`. Manages `net0`/`eth0`; preserves other net0 settings and additional interfaces. Unknown members fail. No IPv6 discovery yet. |
+| `public_keys` | required | One or more full OpenSSH public keys, without authorized-key options. Installed for root at creation. Key comments/order do not cause changes; changing the keys forces replacement. Private keys remain with your local OpenSSH client/agent. |
+| `unprivileged` | `true` | Privilege mode; changing it forces replacement. |
+| `nesting` | `false` | Container nesting feature. A change may require a manual restart. |
+| `start` | `true` | Ensure the container is running after creation/reconciliation. `false` leaves its runtime state alone; it does not stop a running container. |
+| `ensure` | `"present"` | Set `"absent"` for explicit deletion, with the full definition retained. |
+
+Creation waits for the extraction task, then starts the container and waits for
+the start task. A terminal `WARNINGS: N` task result is successful: its warning
+count and available warning details are printed before continuing. Other errors
+still fail. The Ubuntu 26.04/systemd 259 template warns that nesting may be needed;
+the shipped example explicitly enables `nesting = true`.
+CPU, RAM, hostname, networking and nesting are updated with a
+configuration digest guard. If Proxmox queues a change pending restart, Plonkr
+fails with an explanation rather than automatically restarting or reporting success.
+Delete/replacement requires the usual default-no approval or `--auto-approve`;
+running containers get a graceful shutdown with a 60s timeout, without forced
+stop. Replacement deletes before creating; there is no rollback.
+
+Plonkr stores a versioned identity marker in the Proxmox container description,
+including the definition label, source template and public-key hash. Retain it.
+Unmanaged existing containers are not adopted. The source archive/key record is
+creation metadata, not verification of guest filesystem contents: changes to
+`authorized_keys` made inside the guest are not detected. No controller state file
+is created. Concurrent operations against the same container are unsupported.
+
+Connect in a later dedicated task with `ssh_connect { source = "proxmox.LABEL" }`.
+The provider defaults its discovered login to root; `ssh_connect.user` can
+override it. A static IP has its prefix removed for SSH. DHCP discovery polls
+the running container's `/interfaces` endpoint, supports legacy `inet` and newer
+`ip-addresses`, selects only usable IPv4 on `eth0`, and refuses multiple candidates.
+It requires no guest agent or hypervisor SSH. Discovery is read-only and shares
+the connection timeout with authenticated SSH; it never creates/starts a container.
+The controller still needs a route to the guest, a matching SSH private key,
+and a template with working sshd/key login. Existing host-key policy is retained.
+
+Use a dedicated API user/token with permissions scoped to the intended IDs,
+storage and network. Token permissions are intersected with its user's permissions
+when privilege separation is enabled. Required privileges depend on selected fields:
+`VM.Audit`, `VM.Allocate`, `VM.PowerMgmt`, the appropriate `VM.Config.CPU`,
+`VM.Config.Memory`, `VM.Config.Disk`, `VM.Config.Network`, `VM.Config.Options`,
+and `Datastore.AllocateSpace`; template access may also require `Datastore.Audit`.
+Bridge/SDN access and privileged containers can require additional permissions
+(including `Sys.Modify` at `/` for privileged creation). Check your installed
+version's [API viewer](https://pve.proxmox.com/pve-docs/api-viewer/) for exact ACLs.
+The plugin never silently escalates permissions or treats HTTP errors as absence.
+
+`validate` is offline. `--dry-run` reads the API to show changes without mutation,
+DHCP discovery or SSH. Failed/timeout API calls stop the run; mutations are not
+automatically retried, and cancelling a wait may leave a Proxmox task running.
+Inspect Proxmox before rerunning after a lost response. TLS pins, permissions and
+the actual guest template should be verified on a disposable container first.
 
 ## Profile names and paths
 
@@ -431,7 +521,8 @@ See [suite usage, coverage and debugging](acceptance/README.md).
 
 - Verified on Windows (`go1.27.0`, `CGO_ENABLED=0`): `go vet ./...`, `go test -count=1 ./...`, and `GOOS=linux GOARCH=amd64 go vet ./...` + Linux cross-build pass.
 - Verified by the opt-in suite from Windows: Ubuntu 24.04 guest, Go 1.26.0, Linux vet and the full race suite, and the real-SSH acceptance scenario groups (19 groups at beta.4, 2026-11-28). The VM is deleted after results are collected. The dated record is in [acceptance/README.md](acceptance/README.md); newer runs are recorded there as well.
-- Pending: suite launch from a Linux development host, native Windows OpenSSH transport, and Windows symlink-escape test (requires symlink privilege). The Linux guest covers symlink confinement through the existing package tests. These checks do not constitute a release or broad platform certification.
+- Focused live Windows check: native OpenSSH 9.5p2 with an isolated key/config verified Proxmox VE 9.2.21/Ubuntu 26.04 creation, static/DHCP discovery, repeat runs, updates and authenticated SSH. This is narrower than the full SSH suite.
+- Pending: suite launch from a Linux development host, the full native Windows SSH acceptance suite, and Windows symlink-escape test (requires symlink privilege). The Linux guest covers symlink confinement through the existing package tests. These checks do not constitute a release or broad platform certification.
 
 ## Initialise a setup
 

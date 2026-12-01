@@ -207,7 +207,11 @@ func TestDependencyRules(t *testing.T) {
 				p, _ := strconv.Unquote(i.Path.Value)
 				if strings.HasPrefix(p, "github.com/vanvanni/plonkr/") {
 					suffix := strings.TrimPrefix(p, "github.com/vanvanni/plonkr/")
-					if suffix != "plugin" && suffix != "secret" && suffix != "posix" {
+					// Only the composition registry imports provider packages. Providers
+					// remain independent of one another and of parser/runner/CLI code.
+					registryImport := filepath.Clean(path) == filepath.Clean("../plugins/plugins.go") &&
+						strings.HasPrefix(suffix, "plugins/")
+					if suffix != "plugin" && suffix != "secret" && suffix != "posix" && !registryImport {
 						t.Errorf("forbidden import %s in %s", p, path)
 					}
 				}
