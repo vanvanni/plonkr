@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -15,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	cryptossh "golang.org/x/crypto/ssh"
 )
 
 func TestMain(m *testing.M) {
@@ -31,6 +35,37 @@ type fakeSSHCapture struct {
 
 func runFakeSSH(mode string) int {
 	switch mode {
+	case "auth-denied":
+		fmt.Fprintln(os.Stderr, "host: Permission denied (publickey,password).")
+		return 255
+	case "hostkey":
+		args := strings.Join(os.Args[1:], " ")
+		if strings.Contains(args, "StrictHostKeyChecking=accept-new") {
+			if !strings.Contains(args, "PreferredAuthentications=none") {
+				return 90
+			}
+			for _, arg := range os.Args[1:] {
+				if strings.HasPrefix(arg, "UserKnownHostsFile=") {
+					path := strings.Trim(strings.TrimPrefix(arg, "UserKnownHostsFile="), `"`)
+					key, _ := cryptossh.NewPublicKey(ed25519.PublicKey(make([]byte, 32)))
+					if err := os.WriteFile(path, append([]byte("host "), cryptossh.MarshalAuthorizedKey(key)...), 0600); err != nil {
+						return 91
+					}
+				}
+			}
+			return 255 // Key exchange succeeded; authentication was intentionally disabled.
+		}
+		if strings.Contains(args, "StrictHostKeyChecking=yes") {
+			if os.Getenv("PLONK_TEST_CHANGED_KEY") == "1" {
+				fmt.Fprintln(os.Stderr, "Host key verification failed.")
+				return 255
+			}
+			input, _ := io.ReadAll(os.Stdin)
+			fmt.Fprint(os.Stdout, string(input))
+			return 0
+		}
+		fmt.Fprintln(os.Stderr, "Host key verification failed.")
+		return 255
 	case "capture":
 		input, _ := fakeSSHInput()
 		data, err := json.Marshal(fakeSSHCapture{

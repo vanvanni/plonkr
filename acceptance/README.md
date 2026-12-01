@@ -1,5 +1,13 @@
 # Opt-in Multipass acceptance suite
 
+Session improvements verification (2026-12-01, 2026.12.0-beta.1): all 22 scenario
+groups passed in 552 seconds on Ubuntu 24.04/Go 1.26.0, with native checks,
+Linux vet/race checks and website validation. The new real-terminal scenario
+refuses and approves unknown and changed target keys, verifies fingerprints,
+preserves existing trust files, checks that `--force`/`--auto-approve` cannot
+approve host identity, and checks final duration output. The disposable VM was
+removed. Native Windows SSH remains unverified.
+
 Run from the `plonkr/` repository root (where `go.mod` lives) on Windows (PowerShell) or Linux:
 
 ```sh
@@ -89,7 +97,11 @@ timezone and result reporting. The application example is copied into scratch
 and its external repository/key/host-trust placeholders are replaced with fixture
 values; the checked-in example stays unchanged.
 
-The 21 guest scenario groups cover:
+The 22 guest scenario groups cover:
+
+- Target host trust: default-no approval for unknown and changed keys in a real
+  terminal, approval continuing into the TUI, refusal before task execution,
+  fingerprint display and preservation of existing `known_hosts` entries.
 
 - Init: generated root profile and dependencies, private variables file, repeat-run
   conflict preservation, local scripts over real SSH and renamed asset directories.

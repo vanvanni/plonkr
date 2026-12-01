@@ -76,6 +76,11 @@ snippet "announce" {
 	if plan.Name != "parent" || len(plan.Tasks) != 5 || plan.Timezone != "" {
 		t.Fatalf("unexpected plan metadata: %+v", plan)
 	}
+	for i, source := range []string{"leaf", "child", "", "child", ""} {
+		if plan.Tasks[i].Source != source {
+			t.Fatalf("task %d source = %q; want %q", i, plan.Tasks[i].Source, source)
+		}
+	}
 	for id, gid := range map[string]int{"app": 55, "profile:child:group:app": 66, "profile:leaf:group:app": 77} {
 		group := plan.Groups[id]
 		if group.Name != "app" || group.GID == nil || *group.GID != gid {

@@ -884,6 +884,29 @@ tasks {
             self.write("removed-wait", 'tasks {\n task "Old" {\n order = 0\n setup = [' + function + ']\n }\n}\n')
             self.cli("validate", "removed-wait", expected=1)
 
+    def host_key_approval(self):
+        marker = self.scratch / "host-key-approved"
+        self.write("host-key-approval", 'tasks {\n' + task("Host trust", [f"touch {marker}"]) + '}\n')
+        original = self.known.read_bytes()
+        try:
+            for changed in (False, True):
+                # The controller key is valid, but belongs to a different host identity.
+                stale = "127.0.0.1 " + self.control.with_suffix(".pub").read_text()
+                self.known.write_text(stale if changed else "")
+                before = self.known.read_bytes()
+                marker.unlink(missing_ok=True)
+                code, output = self.terminal("host-key-approval", ["--no-tui", "--force", "--auto-approve"],
+                    answers=[("Trust this key for this run and continue?", "no\n")])
+                check(code != 0 and not marker.exists(), "Unapproved host executed a task")
+                check("SHA256:" in output, "Host fingerprint missing")
+                code, output = self.terminal("host-key-approval",
+                    answers=[("Trust this key for this run and continue?", "yes\n")])
+                check(code == 0 and marker.exists(), "Approved host did not continue: " + output)
+                check(self.known.read_bytes() == before, "Approval overwrote existing host trust")
+                check("Duration:" in output, "Final screen omitted run duration")
+        finally:
+            self.known.write_bytes(original)
+
     def terminal_paths(self):
         self.write("terminal", 'tasks {\n' + task("Terminal", ["echo TERMINAL_READY; sleep 1"]) + '}\n')
         code, output = self.terminal("terminal")
@@ -1141,6 +1164,7 @@ def main():
             ("edge cases: include once, reserved flags, hostile names, CRLF, large output, failures", suite.edge_cases),
             ("whole-plan validation before remote changes", suite.invalid_plan_prevents_changes),
             ("real PTY TUI, remote tty and cancellation", suite.terminal_paths),
+            ("unknown and changed target host keys: refuse, approve and preserve existing trust", suite.host_key_approval),
             ("waiting: SSH restart, readiness, timeout, preview, bypass and journal", suite.waiting),
             ("variables: private sources, non-root SSH environment, process arguments, isolation, redaction, locks and units", suite.plonk_variables),
         ]:

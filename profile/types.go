@@ -69,6 +69,7 @@ func (s Step) MissingFlags(enabled map[string]bool) []string {
 
 // Task is an ordered group of steps, or the synthesized configuration baseline.
 type Task struct {
+	Source   string // Include reference; empty for the selected profile's own tasks.
 	Order    int
 	Name     string
 	Baseline bool
