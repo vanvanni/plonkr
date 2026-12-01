@@ -231,6 +231,13 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 		}
 
 		ssh := runner.SSH{Host: host, TTY: tty}
+		hostKeys := &runner.HostKeys{Approve: func(ctx context.Context, host, fingerprint string) error {
+			return approveHostKey(ctx, host, fingerprint, stdin, stderr, interactiveInput)
+		}}
+		defer hostKeys.Close()
+		if interactiveInput {
+			ssh.HostKeys = hostKeys
+		}
 		if tty {
 			ssh.Stdin = stdin
 		}
@@ -243,7 +250,7 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 			},
 		}
 		// Keep replacement warnings and prompts visible outside an alternate screen.
-		if len(keys) > 0 || len(plan.PluginSessions) > 0 {
+		if len(keys) > 0 || len(plan.PluginSessions) > 0 || plan.HasSSHConnect() {
 			noTUI = true
 		}
 		opts := runner.Options{
@@ -287,7 +294,12 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 		}
 
 		var runErr error
-		if !dryRun && !tty && !noTUI && interactiveInput && terminalWriter(stdout) {
+		if !dryRun && host != "" && plan.NeedsTarget() && interactiveInput {
+			runErr = hostKeys.Verify(cmd.Context(), ssh)
+		}
+		if runErr != nil {
+			// The journal still reports every task as pending after a refused connection.
+		} else if !dryRun && !tty && !noTUI && interactiveInput && terminalWriter(stdout) {
 			runErr = ui.Run(cmd.Context(), host, plan, work, tea.WithInput(stdin), tea.WithOutput(stdout), tea.WithAltScreen())
 		} else {
 			printer := plainPrinter{plan: plan, dryRun: dryRun, stdout: stdout, stderr: stderr, last: stdout, lineStart: true}

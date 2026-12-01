@@ -68,10 +68,14 @@ func (p *plainPrinter) emit(e runner.Event) {
 		}
 		task := p.plan.Tasks[e.Task]
 		name := strings.Join(strings.Fields(e.Text), " ")
+		prefix := ""
+		if task.Source != "" {
+			prefix = ui.MessageText(p.plan.Secrets.Text(task.Source), "", false) + " -> "
+		}
 		if task.Baseline {
-			fmt.Fprintf(p.stdout, "\n[config] %s\n", name)
+			fmt.Fprintf(p.stdout, "\n%s[config] %s\n", prefix, name)
 		} else {
-			fmt.Fprintf(p.stdout, "\n[%d] %s\n", task.Order, name)
+			fmt.Fprintf(p.stdout, "\n%s[%d] %s\n", prefix, task.Order, name)
 		}
 	case runner.StepStarted:
 		if p.dryRun || p.isLog(e) {

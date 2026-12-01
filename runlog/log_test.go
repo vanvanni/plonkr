@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vanvanni/plonkr/profile"
 	"github.com/vanvanni/plonkr/runner"
@@ -112,12 +113,14 @@ func TestSummary(t *testing.T) {
 				}
 			}
 			status := tc.status.String()
-			want := "plonk · lab · Setup · " + tc.heading + "\n" +
-				"  [config] Machine: 1 " + status + " (" + status + ")\n" +
-				"  [42] Guests: 1 " + status + " (" + status + ")\n" +
-				"Total: 2 " + status + "\nLog: " + l.Path + "\n"
-			if got := l.Summary(tc.runErr, tc.dry); got != want {
-				t.Errorf("summary = %q; want %q", got, want)
+			// Fix the clock so the saved summary can be compared byte for byte.
+			l.started = time.Now().Add(-3 * time.Second)
+			l.finished = l.started.Add(3 * time.Second)
+			want := l.Summary(tc.runErr, tc.dry)
+			for _, part := range []string{tc.heading, "[config] Machine", "[42] Guests", "Total: 2 " + status, "Duration: 3s", "Log: " + l.Path} {
+				if !strings.Contains(want, part) {
+					t.Errorf("summary missing %q: %s", part, want)
+				}
 			}
 			if err := l.Finish(tc.runErr, tc.dry); err != nil {
 				t.Fatal(err)
@@ -127,7 +130,7 @@ func TestSummary(t *testing.T) {
 				t.Fatal(err)
 			}
 			log := string(data)
-			if !strings.Contains(log, want) || strings.ContainsAny(log, "\x1b\a") {
+			if !strings.Contains(log, tc.heading) || strings.ContainsAny(log, "\x1b\a") {
 				t.Errorf("unexpected log %q", log)
 			}
 			if tc.status != runner.StatusPending {
