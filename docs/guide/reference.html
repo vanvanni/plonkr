@@ -110,11 +110,78 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
 <p>HCL preserves the type of a single-value interpolation: <code>"${args.port}"</code> remains numeric when <code>port</code> is an integer. Unit <code>vars</code> require strings. Interpolate numbers into complete strings, for example <code>exec_start = "/usr/bin/server --port ${args.port}"</code>.</p>
 <p>Verified on Ubuntu 24.04 with Go 1.26.0 by the Multipass acceptance suite, including real terminal retries, defaults, cancellation, TUI startup after questions and literal shell quoting. Native Windows console interaction and SSH transport remain unverified.</p>
 <h2 id="plugins">Plugins</h2>
-<p>Beta.6 includes the internal framework for first-party compiled-in integrations. <strong>No provider ships yet.</strong> Proxmox remains a proposal; provider examples cannot run in this build. Beta.6 also supports the <a href="variables.html"><code>.plonkr</code> variables file</a>.</p>
+<p>Beta.6 includes the internal framework for first-party compiled-in integrations and the <a href="variables.html"><code>.plonkr</code> variables file</a>. <strong>2026.12.0-beta.2 adds the first provider, <a href="#proxmox">Proxmox LXC</a>.</strong> Creation, static/DHCP discovery, repeat runs, updates and SSH have been exercised on Proxmox VE 9.2.21 with Ubuntu 26.04 from a Windows controller. Other versions remain unverified.</p>
 <p>The framework loads settings with <code>plugin "provider" { ... }</code>, accepts named definitions with <code>provider "label" { action = "object" ... }</code>, and calls them in order with <code>provider("label", ...)</code> in <code>setup</code>. Settings merge across includes; conflicting values and duplicate definition names fail before execution. Sensitive inline string attributes are redacted.</p>
 <p>Object actions create, update, replace or explicitly delete with <code>ensure = "absent"</code>. Identity mismatches fail. Every delete, replacement or destructive operation requires terminal approval or <code>--auto-approve</code>. Removing a definition never deletes anything; there is no state file or rollback.</p>
 <p><code>validate</code> is offline. A plugin dry run may read its external API and show differences, but never modifies objects or uses SSH. Bypassed and flag-disabled steps do not connect. Plugin runs use plain output. Plugin calls buffer up to 1 MiB before redaction and show their sanitized diff before approval; core SSH output streams through a redactor that handles credentials split across writes.</p>
 <p><code>plonk run PROFILE</code> omits HOST for controller-only profiles or profiles that select a runtime target with <code>ssh_connect</code>. Without a connection block, SSH work and task locks require <code>plonk run HOST PROFILE</code>, even when those steps are disabled.</p>
+<h3 id="proxmox">Proxmox LXC (2026.12.0-beta.2+)</h3>
+<p>Use 2026.12.0-beta.2 or newer. Load <code>plugin "proxmox"</code>, define <code>proxmox "web"</code> with <code>action = "lxc_create"</code>, and call <code>proxmox("web")</code> in setup. This remains a managed-object action: reruns reconcile matching containers; unrelated objects are refused. Only LXC is supported in this first provider.</p>
+<pre><code class="language-hcl">plugin "proxmox" {
+  endpoint     = "https://pve.lan:8006"
+  token_id     = "plonkr@pve!deploy"
+  token_secret = plonk.proxmox_token
+}
+
+proxmox "web" {
+  action      = "lxc_create"
+  node        = "pve1"
+  vmid        = 120
+  template    = "local:vztmpl/ubuntu-26.04-standard_REPLACE_amd64.tar.zst"
+  cores       = 2
+  memory      = 2048
+  nesting     = true
+  rootfs      = { storage = "local-lvm", size = 16 }
+  network     = { bridge = "vmbr0", ip = "dhcp" }
+  public_keys = ["ssh-ed25519 REPLACE-WITH-YOUR-COMPLETE-PUBLIC-KEY"]
+}
+
+tasks {
+  task "Container" {
+    order = 10
+    setup = [proxmox("web")]
+  }
+  task "Connect" {
+    order = 20
+    ssh_connect {
+      source  = "proxmox.web"
+      user    = "root"
+      timeout = "3m"
+    }
+  }
+  task "Configure" {
+    order  = 30
+    script = ["hostname", "id"]
+  }
+}</code></pre>
+<p>Replace the endpoint, node, unused VMID, exact downloaded template volume ID, storage, bridge and public key. Keep <code>proxmox_token = "YOUR-SECRET"</code> in a private, Git-ignored <code>.plonkr</code> in the setup directory. Run <code>plonk validate web</code>, <code>plonk run web --dry-run</code>, then <code>plonk run web</code>. No HOST argument is needed.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Plugin setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>endpoint</code></td><td>required</td><td>HTTPS origin, optionally ending in <code>/api2/json</code>; no credentials, query or fragment.</td></tr>
+<tr><td><code>token_id</code>, <code>token_secret</code></td><td>required</td><td>Full <code>USER@REALM!TOKEN</code> ID and sensitive secret. API authorization is separate from SSH login.</td></tr>
+<tr><td><code>tls_fingerprint</code></td><td>system CAs</td><td>Optional SHA-256 leaf certificate pin (hex, optional colons), replacing CA/hostname validation. Verify through a trusted channel. No insecure TLS switch.</td></tr>
+<tr><td><code>timeout</code></td><td><code>"10m"</code></td><td>Per-operation API deadline, 1s–1h. Each HTTP request also has a 30s limit.</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<thead><tr><th>LXC attribute</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>action</code></td><td>required</td><td><code>"lxc_create"</code>.</td></tr>
+<tr><td><code>node</code>, <code>vmid</code></td><td>required, static</td><td>Node name and cluster-wide integer ID, 100–999999999. Conflicting type/node/identity is refused.</td></tr>
+<tr><td><code>template</code></td><td>required</td><td>Existing <code>STORAGE:vztmpl/FILENAME</code>. No automatic download. Changes force replacement.</td></tr>
+<tr><td><code>hostname</code></td><td>definition label</td><td>Valid DNS hostname.</td></tr>
+<tr><td><code>cores</code>, <code>memory</code></td><td>required</td><td>CPU count (1–8192), RAM in MiB (16–1073741824).</td></tr>
+<tr><td><code>rootfs</code></td><td>required</td><td>Object with <code>storage</code> and whole-GiB <code>size</code> (1–1048576). Storage or size changes force replacement in this version.</td></tr>
+<tr><td><code>network</code></td><td>required</td><td>Object with <code>bridge</code>, <code>ip</code> (<code>"dhcp"</code> or static IPv4 CIDR), and optional static <code>gateway</code>. Manages net0/eth0, retaining other network options/interfaces. Unknown object members fail.</td></tr>
+<tr><td><code>public_keys</code></td><td>required</td><td>One or more full OpenSSH public keys without options, injected for root. Changed keys force replacement; comments/order are ignored. Guest-side key edits are not detected.</td></tr>
+<tr><td><code>unprivileged</code></td><td><code>true</code></td><td>Privilege mode. Changes force replacement.</td></tr>
+<tr><td><code>nesting</code></td><td><code>false</code></td><td>Enable container nesting. Changes may require a manual restart.</td></tr>
+<tr><td><code>start</code></td><td><code>true</code></td><td>Ensure running. False leaves runtime state alone; it never stops an existing container.</td></tr>
+<tr><td><code>ensure</code></td><td><code>"present"</code></td><td>Use <code>"absent"</code> for explicit deletion with approval.</td></tr>
+</tbody></table></div>
+<p>For static networking use <code>network = { bridge = "vmbr0", ip = "192.168.1.120/24", gateway = "192.168.1.1" }</code>; keep the same connection task. DHCP discovery polls Proxmox's runtime interfaces API, accepting legacy <code>inet</code> and newer <code>ip-addresses</code> formats. It selects usable IPv4 on eth0, ignores loopback/link-local/IPv6, and refuses multiple candidates. No guest agent or hypervisor SSH is needed. Discovery and authenticated SSH share the connection timeout.</p>
+<p>Your controller needs a route to the guest and the matching private key in OpenSSH configuration or its agent. The template must provide sshd and root key login. The provider sends only public keys; existing SSH host-key policy is retained. The API token needs audit/allocation/configuration/power permissions for the intended VMIDs, template and rootfs storage access, and bridge/SDN access as applicable. Privileged containers need additional rights. Consult your installed Proxmox version's <a href="https://pve.proxmox.com/pve-docs/api-viewer/">API viewer</a>; token ACLs are intersected with user ACLs when privilege separation is enabled.</p>
+<p>Keep the versioned Plonkr marker in the container description. It records the definition label, template and public-key hash; unmanaged existing containers are not adopted. CPU, RAM, hostname, network and nesting changes use a configuration digest guard. Pending restart changes fail with guidance; no automatic restart occurs. Approved deletion/replacement gracefully shuts down running containers with a 60s timeout and no forced stop. Replacement deletes before creating; no rollback or controller state file exists. Concurrent operations against the same container are unsupported.</p>
+<p>Dry runs read the API without mutation, DHCP discovery or SSH. Failed requests stop the run; mutations are not automatically retried. Cancellation may leave a Proxmox task running: inspect the server before retrying after a timeout or lost response.</p>
+<p>A completed task with <code>WARNINGS: N</code> is successful. Plonkr shows its warning count and available warning details, then continues; failures still stop the run. Ubuntu 26.04's systemd 259 triggers a nesting warning from Proxmox, so the example explicitly enables <code>nesting = true</code>.</p>
 <h2 id="configuration">configuration</h2>
 <p>Declares the accounts and timezone the machine should have. Groups and users with <code>create = true</code> (the default) and the timezone become an automatic first task called <strong>Configuration</strong>, which runs groups, users, then timezone. It runs before your own tasks unless an explicit <code>ssh_connect</code> is present; then it runs immediately after connection.</p>
 <div class="table-wrap"><table>
@@ -243,7 +310,7 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
 <tr><td><code>flag("NAME", STEP, ...)</code></td><td>setup, script</td><td>Run the steps only when <code>--NAME</code> is passed to <code>plonk run</code>; otherwise they are reported as skipped. Names are lowercase with <code>-</code>. Names of built-in options are reserved and rejected when the profile is loaded: <code>help</code>, <code>tty</code>, <code>dry-run</code>, <code>no-tui</code>, <code>profiles-dir</code>, <code>bypass</code>, <code>version</code>, <code>auto-approve</code>, <code>force</code> and <code>arg</code>.</td></tr>
 <tr><td><code>log("MESSAGE", "COLOR")</code></td><td>setup, script</td><td>Print a message locally. The optional color is one of <code>default</code>, <code>black</code>, <code>red</code>, <code>green</code>, <code>yellow</code>, <code>blue</code>, <code>magenta</code>, <code>cyan</code>, <code>white</code> or <code>gray</code>.</td></tr>
 <tr><td><code>wait("30s")</code></td><td>setup, script</td><td>Pause on the controller. See <a href="#waiting">waiting</a>.</td></tr>
-<tr><td><code>PROVIDER("LABEL", ...)</code></td><td>setup</td><td>Call named <a href="#plugins">plugin</a> definitions in order. No provider ships in this beta.</td></tr>
+<tr><td><code>PROVIDER("LABEL", ...)</code></td><td>setup</td><td>Call named <a href="#plugins">plugin</a> definitions in order. Proxmox LXC is included since 2026.12.0-beta.2.</td></tr>
 </tbody></table></div>
 <pre><code class="language-hcl">tasks {
   task "Deploy application" {
@@ -297,7 +364,7 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
   }
 }</code></pre>
 <p>Exactly one of <code>host</code> or <code>source</code> is required. A host may be an SSH alias, hostname or address. The optional user follows OpenSSH settings when omitted; do not also put a user in host. OpenSSH supplies identity files, ports and host-key policy. Settings accept <code>args.*</code>.</p>
-<p><code>source = "provider.definition"</code> resolves that named machine's SSH address through a provider during execution. The optional user overrides its discovered user. Discovery is read-only; creation/start belongs in earlier plugin tasks. No provider ships yet. Sources require a future compiled-in provider supporting SSH discovery.</p>
+<p><code>source = "provider.definition"</code> resolves that named machine's SSH address through a provider during execution. The optional user overrides its discovered user. Discovery is read-only; creation/start belongs in earlier plugin tasks. The <a href="#proxmox">Proxmox provider</a> supports static and DHCP IPv4 discovery with <code>source = "proxmox.LABEL"</code> since 2026.12.0-beta.2.</p>
 <p>Timeout defaults to 3m, with the same 1s–1h limits as wait. Login is retried immediately and every 5s (or the timeout when shorter), completing as soon as it succeeds. Discovery and probes share the timeout. Probes are noninteractive, disable PTYs even with <code>--tty</code>, and use a ConnectTimeout of at most 10s. Connection, discovery and authentication failures retry. Terminal runs offer default-no approval for unknown or changed target keys; verify the displayed fingerprint through a trusted channel. Refusal stops the connection. Unattended host-key verification failures stop immediately under the configured OpenSSH policy.</p>
 <p>Only one connection block is allowed per expanded run, in its own task without setup, script or lock. Controller waits, logs and plugin calls may precede it; SSH work and locks may follow it. Automatic Configuration tasks from every included profile run immediately after connection. Bypassing the connection with SSH work enabled is a preflight error. If HOST is also supplied, the explicit block selects the target; HOST is not used before it. Existing HOST-based profiles retain their behavior.</p>
 <p>Output and logs show changed failure reasons, the success summary and selected target; timeouts include the last reason. The TUI shows elapsed time. Ctrl+C cancels waits and probes. Dry runs plan connections without SSH or discovery; plugin previews retain read-only API access. Since 2026.12.0-beta.1, terminal runs offer explicit host-key approval with a fingerprint and use plain output for runtime connections; see <a href="execution.html#logs">session output and host trust</a>.</p>

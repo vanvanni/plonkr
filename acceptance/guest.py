@@ -28,6 +28,8 @@ import tempfile
 import termios
 import time
 
+from proxmox_fixture import API as ProxmoxAPI
+
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "plonk"
@@ -152,13 +154,16 @@ class Suite:
                    "chown -R fixturegit:fixturegit /srv/plonkr-git/repo.git")
 
     def examples_validate(self):
-        examples = sorted((ROOT / "examples").glob("*.hcl"))
+        examples = sorted((ROOT / "examples").rglob("*.hcl"))
+        examples = [example for example in examples if "snippets" not in example.parts]
         check(bool(examples), "No example profiles found")
-        executed_examples = {"minimal.hcl", "app-machine.hcl", "arguments.hcl"}
-        check({example.name for example in examples} == executed_examples,
+        executed_examples = {"minimal.hcl", "app-machine.hcl", "arguments.hcl", "proxmox/web.hcl"}
+        check({example.relative_to(ROOT / "examples").as_posix() for example in examples} == executed_examples,
               "Example list changed: add/remove its execution scenario and update executed_examples")
         for example in examples:
             self.cli("validate", example, "--profiles-dir", ROOT / "examples")
+            if example.parent.name == "proxmox":
+                continue  # Its API preview and execution run in the Proxmox scenario.
             preview = self.cli("run", self.host, example, "--profiles-dir", ROOT / "examples", "--dry-run")
             check("planned" in preview.stdout, f"No planned steps in {example.name}")
         check(re.fullmatch(r"plonk [1-9][0-9]{3}\.(?:0[1-9]|1[0-2])\.(?:0|[1-9][0-9]*)(?:-(?:dev|(?:alpha|beta|rc)\.(?:0|[1-9][0-9]*)))?\s*",
@@ -166,6 +171,52 @@ class Suite:
               "Version output must use YYYY.MM.PATCH CalVer")
         self.cli("--help")
         self.cli("validate", "--help")
+
+    def proxmox(self):
+        # The provider talks to a local simulated HTTPS API; its discovered target
+        # uses actual OpenSSH against this disposable Ubuntu VM.
+        with (Path.home() / ".ssh/config").open("a") as stream:
+            stream.write(f"\nHost 192.0.2.120\n  HostName 127.0.0.1\n"
+                         f"  IdentityFile {self.control}\n  IdentitiesOnly yes\n"
+                         f"  UserKnownHostsFile {self.known}\n  StrictHostKeyChecking yes\n")
+        source = (ROOT / "examples/proxmox/web.hcl").read_text()
+        source = source.replace('user    = "root"', 'user    = "ubuntu"')
+        source = source.replace("local:vztmpl/ubuntu-26.04-standard_REPLACE_amd64.tar.zst",
+                                "local:vztmpl/ubuntu-fixture.tar.zst")
+        source = re.sub(r'public_keys = \[.*\]',
+                        "public_keys = [" + quote(self.control.with_suffix(".pub").read_text().strip()) + "]", source)
+        source = source.replace('script = ["hostname", "id"]',
+                                'script = ["echo PROXMOX_SSH_READY; id"]')
+        variables = self.scratch / "proxmox.plonkr"
+        variables.write_text('proxmox_token = "fixture-token-secret"\n')
+        variables.chmod(0o600)
+        with ProxmoxAPI(self.scratch / "proxmox-api") as api:
+            source = source.replace('endpoint     = "https://pve.lan:8006"',
+                                    'endpoint = ' + quote(api.endpoint)
+                                    + '\n  tls_fingerprint = ' + quote(api.fingerprint))
+            path = self.write("proxmox-web", source)
+            flags = ("--no-tui", "--plonk-file", variables)
+            preview = self.cli("run", path, "--dry-run", *flags).stdout
+            check("+ create" in preview and not api.mutations, "API dry run mutated the container")
+            output = self.cli("run", path, *flags).stdout
+            check("WARNINGS: 1" in output and "fixture warning from completed creation" in output,
+                  "Successful task warning was hidden or treated as failure")
+            check("PROXMOX_SSH_READY" in output and "ubuntu@192.0.2.120" in output,
+                  "DHCP discovery did not reach actual authenticated SSH")
+            check(api.discovery_calls >= 2, "DHCP discovery did not retry an empty lease")
+            check(len(api.mutations) == 2, "Creation/start were not exactly once")
+            self.cli("run", path, *flags)
+            check(len(api.mutations) == 2, "Repeat run changed a matching container")
+            static = source.replace('ip     = "dhcp"',
+                                    'ip = "192.0.2.120/24"\n    gateway = "192.0.2.1"')
+            path.write_text(static)
+            discovery_before = api.discovery_calls
+            output = self.cli("run", path, *flags).stdout
+            check("PROXMOX_SSH_READY" in output and api.discovery_calls == discovery_before,
+                  "Static connection used DHCP discovery or failed SSH")
+            check(api.mutations[-1][0] == "PUT", "Network change was not updated in place")
+            journal = max(self.logs.glob("*.log"), key=lambda path: path.stat().st_mtime_ns).read_text()
+            check("fixture-token-secret" not in journal + output + preview, "API token leaked")
 
     def minimal_example(self):
         result = self.cli("run", self.host, ROOT / "examples/minimal.hcl", "--no-tui")
@@ -1146,6 +1197,7 @@ def main():
             return 1
         for name, function in [
             ("all shipped examples validate and preview", suite.examples_validate),
+            ("Proxmox simulated API: LXC create, repeat, DHCP/static discovery and real SSH", suite.proxmox),
             ("minimal example over real SSH", suite.minimal_example),
             ("default, environment and explicit profile directory discovery", suite.profile_discovery),
             ("init starter, private variables, conflicts, relocated assets and local scripts over SSH", suite.init_setup),

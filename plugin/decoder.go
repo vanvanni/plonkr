@@ -25,6 +25,19 @@ func NewDecoder(label string, values map[string]cty.Value, attrs []Attribute, re
 	return d
 }
 func (d *Decoder) Label() string { return d.label }
+
+// Only rejects unknown members of a nested object, whose schema belongs to its provider.
+func (d *Decoder) Only(names ...string) {
+	for name := range d.values {
+		found := false
+		for _, allowed := range names {
+			found = found || name == allowed
+		}
+		if !found && d.err == nil {
+			d.err = fmt.Errorf("unknown object attribute %q", name)
+		}
+	}
+}
 func (d *Decoder) Err() error {
 	if d.err != nil {
 		return d.err

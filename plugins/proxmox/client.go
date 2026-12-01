@@ -1,0 +1,203 @@
+// Package proxmox implements the first-party Proxmox VE LXC provider.
+package proxmox
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/vanvanni/plonkr/plugin"
+	"github.com/vanvanni/plonkr/secret"
+)
+
+type client struct {
+	endpoint string
+	tokenID  string
+	token    secret.Value
+	http     *http.Client
+	timeout  time.Duration
+	poll     time.Duration
+}
+
+var taskWarnings = regexp.MustCompile(`^WARNINGS: [0-9]+$`)
+
+func configure(d *plugin.Decoder) (*client, error) {
+	endpoint := d.String("endpoint")
+	id := d.String("token_id")
+	token := d.Secret("token_secret")
+	fingerprint := d.OptionalString("tls_fingerprint", "")
+	timeout, err := time.ParseDuration(d.OptionalString("timeout", "10m"))
+	if err != nil || timeout < time.Second || timeout > time.Hour {
+		return nil, errors.New("timeout must be a duration between 1s and 1h")
+	}
+	if err := d.Err(); err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return nil, errors.New("endpoint must be an HTTPS URL")
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+		return nil, errors.New("endpoint cannot contain credentials, query or fragment")
+	}
+	if u.Path != "" && u.Path != "/" && strings.TrimRight(u.Path, "/") != "/api2/json" {
+		return nil, errors.New("endpoint path must be empty or /api2/json")
+	}
+	if !tokenIDPattern.MatchString(id) || strings.ContainsAny(token.Reveal(), "\r\n\x00") || token.Reveal() == "" {
+		return nil, errors.New("invalid token_id or token_secret")
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	if fingerprint != "" {
+		pin, err := hex.DecodeString(strings.ReplaceAll(fingerprint, ":", ""))
+		if err != nil || len(pin) != sha256.Size {
+			return nil, errors.New("tls_fingerprint must be a SHA-256 certificate fingerprint")
+		}
+		// A pinned leaf certificate replaces CA/hostname validation, never identity validation.
+		transport.TLSClientConfig.InsecureSkipVerify = true
+		transport.TLSClientConfig.VerifyConnection = func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) == 0 {
+				return errors.New("missing TLS certificate")
+			}
+			sum := sha256.Sum256(cs.PeerCertificates[0].Raw)
+			if subtle.ConstantTimeCompare(sum[:], pin) != 1 {
+				return errors.New("Proxmox TLS fingerprint mismatch")
+			}
+			return nil
+		}
+	}
+	return &client{
+		endpoint: "https://" + u.Host + "/api2/json",
+		tokenID:  id, token: token, timeout: timeout, poll: time.Second,
+		http: &http.Client{Transport: transport, Timeout: 30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+	}, nil
+}
+
+// request never retries mutations: a lost response may have already created a task.
+func (c *client) request(ctx context.Context, method, path string, form url.Values, result any) error {
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, body)
+	if err != nil {
+		return errors.New("cannot construct Proxmox request")
+	}
+	req.Header.Set("Authorization", "PVEAPIToken="+c.tokenID+"="+c.token.Reveal())
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("Proxmox %s request failed: %w", method, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// Do not echo arbitrary API bodies, which may contain secrets or HTML.
+		return fmt.Errorf("Proxmox %s %s: HTTP %d (check API permissions and the Proxmox task log)", method, path, resp.StatusCode)
+	}
+	const limit = 2 << 20
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return fmt.Errorf("read Proxmox response: %w", err)
+	}
+	if len(b) > limit {
+		return errors.New("Proxmox response exceeds 2 MiB")
+	}
+	var envelope struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if json.Unmarshal(b, &envelope) != nil || len(envelope.Data) == 0 {
+		return errors.New("invalid Proxmox response envelope")
+	}
+	if result != nil && json.Unmarshal(envelope.Data, result) != nil {
+		return errors.New("invalid Proxmox response data")
+	}
+	return nil
+}
+
+func (c *client) task(ctx context.Context, method, path string, form url.Values, out io.Writer) error {
+	var upid string
+	if err := c.request(ctx, method, path, form, &upid); err != nil {
+		return err
+	}
+	parts := strings.Split(upid, ":")
+	if len(parts) < 3 || parts[0] != "UPID" || !nodePattern.MatchString(parts[1]) {
+		return errors.New("Proxmox returned an invalid task ID; inspect the server before retrying")
+	}
+	statusPath := "/nodes/" + parts[1] + "/tasks/" + url.PathEscape(upid) + "/status"
+	for {
+		var status struct {
+			Status string `json:"status"`
+			Exit   string `json:"exitstatus"`
+		}
+		if err := c.request(ctx, "GET", statusPath, nil, &status); err != nil {
+			return err
+		}
+		switch status.Status {
+		case "stopped":
+			if taskWarnings.MatchString(status.Exit) {
+				return c.reportWarnings(ctx, out, statusPath, status.Exit)
+			}
+			if status.Exit != "OK" {
+				return fmt.Errorf("Proxmox task %q failed: %q", upid, status.Exit)
+			}
+			return nil
+		case "running":
+		default:
+			return errors.New("Proxmox returned an unknown task status")
+		}
+		if err := pause(ctx, c.poll); err != nil {
+			return fmt.Errorf("waiting for Proxmox task %q: %w; it may still be running", upid, err)
+		}
+	}
+}
+
+func (c *client) reportWarnings(ctx context.Context, out io.Writer, statusPath, exit string) error {
+	if out == nil {
+		out = io.Discard
+	}
+	if _, err := fmt.Fprintf(out, "Proxmox task completed with %s; inspect its task log.\n", exit); err != nil {
+		return err
+	}
+	var lines []struct {
+		Text string `json:"t"`
+	}
+	path := strings.TrimSuffix(statusPath, "/status") + "/log?limit=100"
+	// Warnings are successful task results. Unavailable details must not turn
+	// the completed operation into a failure (e.g. restricted log permissions).
+	if err := c.request(ctx, "GET", path, nil, &lines); err != nil {
+		return nil
+	}
+	for _, line := range lines {
+		if strings.HasPrefix(line.Text, "WARN:") {
+			if _, err := fmt.Fprintf(out, "  %q\n", line.Text); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func pause(ctx context.Context, duration time.Duration) error {
+	timer := time.NewTimer(duration)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}

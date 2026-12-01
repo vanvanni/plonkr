@@ -29,7 +29,7 @@
 
 Plonkr automates the setup work that comes after creating a machine. Describe users, groups, repositories and ordered tasks in a profile, then run it against a host you can already reach over SSH. The command is **plonk**.
 
-**Beta — no stable release yet.** The current version is **2026.12.0-beta.1**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
+**Beta — no stable release yet.** The current version is **2026.12.0-beta.2**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
 
 ## What you can do
 
@@ -44,13 +44,17 @@ Plonkr automates the setup work that comes after creating a machine. Describe us
 - Pause on the controller and select an SSH target at runtime with bounded, cancellable connection retries.
 
 Beta.6 includes the internal [plugin framework](CLI.md#plugins-framework).
-No provider ships yet; Proxmox remains a proposal. Beta.6
+The current source adds the first provider, [Proxmox LXC](CLI.md#proxmox-lxc),
+with `action = "lxc_create"` and static/DHCP SSH discovery, introduced in 2026.12.0-beta.2;
+creation, static/DHCP discovery and SSH have been exercised on Proxmox VE 9.2.21
+with Ubuntu 26.04 from a Windows controller. See the
+[example and setup instructions](examples/proxmox/README.md). Beta.6
 also implements the [`.plonkr` variables file](docs/guide/variables.html).
 Controller-only profiles can use `plonk run PROFILE` without an SSH host.
 Beta.6 includes the `ssh_connect` interface for runtime
 targets; see [connection syntax and migration](CLI.md#waiting-steps).
 
-Plonkr runs through your OpenSSH client and requires no agent on the target. Managed operations target Linux; systemd operations require systemd. Linux and Windows controller builds ship as release archives and can also be built from source. Real SSH acceptance has been exercised with a Linux controller in a disposable Ubuntu 24.04 VM; native Windows SSH transport remains unverified.
+Plonkr runs through your OpenSSH client and requires no agent on the target. Managed operations target Linux; systemd operations require systemd. Linux and Windows controller builds ship as release archives and can also be built from source. The full SSH acceptance suite runs with a Linux controller in a disposable Ubuntu 24.04 VM. A focused Windows/OpenSSH 9.5p2 live check has also exercised the Proxmox provider against Ubuntu 26.04; the full native Windows SSH acceptance suite remains pending.
 
 ## Install
 
@@ -174,7 +178,7 @@ The website and public docs live in `docs/`. Use `npm run check` to validate the
 
 ## Releases
 
-Plonkr uses CalVer: `YYYY.MM.PATCH`, with candidate versions such as `2026.12.0-beta.1`. Development happens on `develop`, candidates on `prerelease`, and stable releases on `main`. See [branches and release rules](BRANCHES.md).
+Plonkr uses CalVer: `YYYY.MM.PATCH`, with candidate versions such as `2026.12.0-beta.2`. Development happens on `develop`, candidates on `prerelease`, and stable releases on `main`. See [branches and release rules](BRANCHES.md).
 
 ## License
 
