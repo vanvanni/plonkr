@@ -1,0 +1,58 @@
+{
+  "Profile": {
+    "prefix": "pnk-profile",
+    "body": [
+      "name = \"${1:Machine setup}\"",
+      "",
+      "tasks {",
+      "\ttask \"${2:Inspect host}\" {",
+      "\t\torder = 10",
+      "\t\tscript = [\"uname -a\", \"id\"]",
+      "\t}",
+      "}"
+    ],
+    "description": "Minimal Plonkr profile"
+  },
+  "Task": {
+    "prefix": "pnk-task",
+    "body": [
+      "task \"${1:Inspect host}\" {",
+      "\torder = ${2:10}",
+      "\tscript = [\"${3:uname -a}\"]",
+      "}"
+    ],
+    "description": "Ordered script task (inside tasks)"
+  },
+  "Snippet": {
+    "prefix": "pnk-snippet",
+    "body": [
+      "snippet \"${1:inspect}\" {",
+      "\tcommands = [\"${2:uname -a}\"]",
+      "}"
+    ],
+    "description": "Reusable commands (in the snippets directory)"
+  },
+  "Argument": {
+    "prefix": "pnk-argument",
+    "body": [
+      "argument \"${1:name}\" {",
+      "\ttype = ${2|string,integer,bool|}",
+      "\tprompt = \"${3:Enter a value}\"",
+      "}"
+    ],
+    "description": "Typed profile input (inside arguments)"
+  },
+  "SSH connection": {
+    "prefix": "pnk-connect",
+    "body": [
+      "task \"${1:Connect}\" {",
+      "\torder = ${2:10}",
+      "\tssh_connect {",
+      "\t\thost = \"${3:user@host}\"",
+      "\t\ttimeout = \"3m\"",
+      "\t}",
+      "}"
+    ],
+    "description": "Select an SSH target (inside tasks)"
+  }
+}

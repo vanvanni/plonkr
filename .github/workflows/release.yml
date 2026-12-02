@@ -73,7 +73,17 @@ jobs:
               tar -czf "release/$name.tar.gz" -C "$stage" .
             fi
           done
-          (cd release && sha256sum *.tar.gz *.zip > SHA256SUMS)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Package VS Code extension and checksum all assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix extension
+          npm run package --prefix extension
+          cp extension/*.vsix release/
+          (cd release && sha256sum *.tar.gz *.zip *.vsix > SHA256SUMS)
       - uses: actions/upload-artifact@v6
         with:
           name: release-packages

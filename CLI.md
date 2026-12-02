@@ -1,4 +1,4 @@
-# Plonkr CLI (`plonk`) — v2026.11.0-beta.6
+# Plonkr CLI (`plonk`) — v2026.12.0-beta.3
 
 This guide covers the `plonk` command in detail: commands and options, profile
 syntax beyond the basics, execution behavior and edge cases. The
@@ -21,6 +21,15 @@ The CLI is written in Go (`go 1.26.0` module floor).
 - `examples/`: Validated sample profiles (`minimal.hcl`, `app-machine.hcl`, `arguments.hcl`), snippets, and systemd unit template.
 
 ## Usage
+
+Beta.3 supports profiles and snippet libraries ending in `.hcl`
+or `.pnk`; both use the same HCL syntax. Extensionless profile names and
+includes try `.hcl` first, then `.pnk` only if the HCL file is missing.
+An invalid or unreadable HCL file remains an error. Includes still use names
+without extensions. Explicit paths (including bare `web.pnk`) select the
+specified file. The default display name strips either extension.
+`plonk init` continues to generate `.hcl` files; they can be renamed.
+See the [VS Code extension](extension/README.md) for editor support.
 
 Build and run checks from the repository root:
 
@@ -408,10 +417,10 @@ resolve from `--profiles-dir`, then `PLONK_PROFILES_DIR`, then the current worki
 Each `/`-separated segment uses letters, digits, `_` and `-`, starting with a
 letter, digit or `_`. Names have at most 255 bytes and eight segments; the first
 segment cannot be `snippets` or `files`. Empty, hidden and traversal segments and
-backslashes are invalid. `.hcl` is implied. The default display name is the full
+backslashes are invalid. `.hcl` is tried first, then `.pnk`. The default display name is the full
 reference, such as `proxmox/lab`; an explicit `name` still overrides it.
 
-An absolute reference, a reference containing `\`, one ending in `.hcl`, or one
+An absolute reference, a reference containing `\`, one ending in `.hcl` or `.pnk`, or one
 starting with `./` or `../` is a file path. Paths always load that file, even with
 `--profiles-dir`; there is no fallback for a missing `web.hcl`. Use `web` to look
 up a named profile. Use `./proxmox/lab` for an extensionless relative file path.
@@ -420,7 +429,8 @@ and bare `.hcl` lookup.
 
 Includes always resolve from the selected profiles root, never the including
 file's subfolder: `include = ["shared/base"]` and `include "shared/base" {}` both
-load `<profiles>/shared/base.hcl`. Snippets stay flat in `snippets/`, and templates
+load `<profiles>/shared/base.hcl` or, if missing, `<profiles>/shared/base.pnk`.
+Snippets stay flat in `snippets/`, and templates
 stay in `files/` beneath that root by default; the selected profile's
 [`plonkr` block](#asset-directory-overrides) can change asset directories.
 Reads remain confined with `os.Root`.

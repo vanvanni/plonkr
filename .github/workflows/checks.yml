@@ -41,3 +41,29 @@ jobs:
         with:
           node-version: '24'
       - run: npm run check
+  extension:
+    name: VS Code extension (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: extension/formatter/go.sum
+      - run: npm ci
+      - run: npm test
+      - if: runner.os == 'Linux'
+        run: npm run package

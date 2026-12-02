@@ -37,7 +37,7 @@
 <a href="execution.html">Execution and results</a>
 <a href="examples.html">Examples</a></nav></aside>
 <main class="article" id="main"><p class="kicker">docs / beta — no stable release yet</p><h1 id="overview">Profile reference</h1>
-<p class="lead">Every key a profile accepts, what it does, and its default.</p><p>Profiles are <a href="https://github.com/hashicorp/hcl">HCL</a> files ending in <code>.hcl</code>. Values accept literals and declared <code>args.NAME</code> inputs of the stated type. Plonkr does not convert configuration values between strings, numbers and bools, and unknown keys are rejected.</p>
+<p class="lead">Every key a profile accepts, what it does, and its default.</p><p>Profiles are <a href="https://github.com/hashicorp/hcl">HCL</a> files ending in <code>.hcl</code>. Beta.3 also supports <code>.pnk</code> profiles and snippets with identical syntax. Named profiles and extensionless includes prefer <code>.hcl</code>, then try <code>.pnk</code> only if the HCL file is missing; explicit paths select the specified file. Values accept literals and declared <code>args.NAME</code> inputs of the stated type. Plonkr does not convert configuration values between strings, numbers and bools, and unknown keys are rejected.</p>
 <pre><code class="language-hcl">name    = "Prepare application machine"
 include = ["base"]
 
@@ -50,7 +50,7 @@ tasks { ... }              # at most one</code></pre>
 <div class="table-wrap"><table>
 <thead><tr><th>Key</th><th>Type</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>name</code></td><td>string</td><td>Display name shown in previews and logs. Defaults to the full reference for a named profile (for example <code>proxmox/lab</code>), or the filename without <code>.hcl</code> for an explicit path. Must not be blank when set.</td></tr>
+<tr><td><code>name</code></td><td>string</td><td>Display name shown in previews and logs. Defaults to the full reference for a named profile (for example <code>proxmox/lab</code>), or the filename without its extension for an explicit path. Must not be blank when set.</td></tr>
 <tr><td><code>include</code></td><td>list of strings</td><td>Other profiles (by name, from the same profiles directory) to load into this one. See <a href="#include">includes</a>.</td></tr>
 <tr><td><code>arguments</code></td><td>block</td><td>Typed inputs, prompts, defaults and validation rules. See <a href="#arguments">arguments</a>.</td></tr>
 <tr><td><code>include "NAME"</code></td><td>block</td><td>Include a profile with explicit argument forwarding. Use blocks or the legacy include list.</td></tr>
@@ -324,7 +324,7 @@ tasks {
   }
 }</code></pre>
 <h2 id="snippets">Snippets</h2>
-<p>Snippets are reusable script steps. Put them in <code>.hcl</code> files in a <code>snippets/</code> directory next to your profiles; filenames do not matter, snippet names must be unique. A snippet's <code>commands</code> list accepts the same items as <code>script</code>, including nested <code>run()</code> calls. Cycles are rejected, and nesting is limited to 64 levels.</p>
+<p>Snippets are reusable script steps. Put them in <code>.hcl</code> files (or <code>.pnk</code> in beta.3 and newer) in a <code>snippets/</code> directory next to your profiles; filenames do not matter, snippet names must be unique. A snippet's <code>commands</code> list accepts the same items as <code>script</code>, including nested <code>run()</code> calls. Cycles are rejected, and nesting is limited to 64 levels.</p>
 <pre><code class="language-hcl">snippet "inspect-machine" {
   commands = [
     "uname -a",

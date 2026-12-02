@@ -6,6 +6,24 @@ Nothing here selects a CLI language, command grammar, configuration format, lice
 
 ## What Figcraft can and cannot hold
 
+The VS Code extension also reuses the approved Pegs mark (2026-12-02).
+`extension/icons/plonkr-dark.svg` and `plonkr-light.svg` are unchanged copies
+of `assets/identity/plonkr-mark.svg` and `plonkr-mark-on-light.svg`,
+respectively, relative to this design directory for the sources and the
+repository root for the extension. Refresh from the repository root with:
+
+```powershell
+Copy-Item docs/design/assets/identity/plonkr-mark.svg extension/icons/plonkr-dark.svg
+Copy-Item docs/design/assets/identity/plonkr-mark-on-light.svg extension/icons/plonkr-light.svg
+```
+
+They are contributed as the Plonkr language's default file icon, with separate
+light/dark variants. Active file-icon themes control fallback and may override
+or suppress it. No theme is changed. Source-copy hashes and inclusion in the
+0.1.1 VSIX were verified; editor tests and packaging passed. Appearance with the
+owner's Fluent setup remains unverified. No new branding direction or geometry
+was introduced.
+
 | Thing | In Figcraft | On the web |
 | --- | --- | --- |
 | Layout, colour, type, radii, borders | Yes, exact | CSS custom properties in `assets/site.css` |

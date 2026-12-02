@@ -112,7 +112,7 @@ func prepareProfileFile(path, base string) (*profile.Program, error) {
 }
 
 func isExplicitPath(ref string) bool {
-	return filepath.IsAbs(ref) || strings.Contains(ref, `\`) || strings.HasSuffix(ref, ".hcl") ||
+	return filepath.IsAbs(ref) || strings.Contains(ref, `\`) || strings.HasSuffix(ref, ".hcl") || strings.HasSuffix(ref, ".pnk") ||
 		strings.HasPrefix(ref, "./") || strings.HasPrefix(ref, "../")
 }
 

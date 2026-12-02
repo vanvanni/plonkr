@@ -28,6 +28,7 @@ type Program struct {
 	entry          string
 	entryName      string
 	documents      map[string]*profileDocument
+	profileFiles   map[string]string
 	snippets       map[string]snippet
 	flags          map[string]bool
 	snippetDepth   map[string]int
@@ -58,7 +59,7 @@ func Prepare(source []byte, filename, base string, sets ...plugin.Set) (*Program
 	if protectedMetadata(filepath.Base(filename)) {
 		return nil, fmt.Errorf("refusing Syncthing metadata path")
 	}
-	p := &Program{variableNames: map[string]bool{}, base: base, entry: filename, documents: map[string]*profileDocument{}, flags: map[string]bool{}, snippetDepth: map[string]int{}}
+	p := &Program{variableNames: map[string]bool{}, base: base, entry: filename, documents: map[string]*profileDocument{}, profileFiles: map[string]string{}, flags: map[string]bool{}, snippetDepth: map[string]int{}}
 	if len(sets) > 0 {
 		p.plugins = sets[0]
 	}
@@ -84,7 +85,10 @@ func protectedMetadata(name string) bool {
 
 // PrepareProfile reads a named profile under base, then prepares its graph.
 func PrepareProfile(name, base string, sets ...plugin.Set) (*Program, error) {
-	name = strings.TrimSuffix(name, ".hcl")
+	ext := filepath.Ext(name)
+	if isProfileExtension(ext) {
+		name = strings.TrimSuffix(name, ext)
+	}
 	if !validProfileReference(name) {
 		return nil, fmt.Errorf("invalid profile reference %q: use a profile name", name)
 	}
@@ -94,11 +98,18 @@ func PrepareProfile(name, base string, sets ...plugin.Set) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	source, err := readRegularFile(root, name+".hcl", maxSourceSize)
+	file := name + ext
+	if ext == "" {
+		file, err = resolveProfileFile(root, name)
+		if err != nil {
+			return nil, fmt.Errorf("read profile %q (use ./ for a relative file path): %w", name, err)
+		}
+	}
+	source, err := readRegularFile(root, file, maxSourceSize)
 	if err != nil {
 		return nil, fmt.Errorf("read profile %q (use ./ for a relative file path): %w", name, err)
 	}
-	p, err := Prepare(source, filepath.Join(base, name+".hcl"), base, sets...)
+	p, err := Prepare(source, filepath.Join(base, file), base, sets...)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +125,7 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 			if err != nil {
 				rel = file
 			}
-			names = append(names, strings.TrimSuffix(filepath.ToSlash(rel), ".hcl"))
+			names = append(names, trimProfileExtension(filepath.ToSlash(rel)))
 		}
 		return fmt.Errorf("profile include cycle: %s", strings.Join(names, " -> "))
 	}
@@ -194,9 +205,14 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 		if err != nil {
 			return err
 		}
-		childFile := filepath.Join(p.base, include.name+".hcl")
+		file, err := resolveProfileFile(root, include.name)
+		if err != nil {
+			return fmt.Errorf("read profile %q: %w", include.name, err)
+		}
+		childFile := filepath.Join(p.base, file)
+		p.profileFiles[include.name] = childFile
 		if _, exists := p.documents[childFile]; !exists || slices.Contains(append(stack, filename), childFile) {
-			child, err := readRegularFile(root, include.name+".hcl", maxSourceSize)
+			child, err := readRegularFile(root, file, maxSourceSize)
 			if err != nil {
 				return fmt.Errorf("read profile %q: %w", include.name, err)
 			}
@@ -498,7 +514,7 @@ func (p *Program) bind(supplied map[string]cty.Value, plugins bool) (*Plan, erro
 	l := profileLoader{base: p.base, program: p, snippets: p.snippets, bindings: map[string]cty.Value{}}
 	defer l.close()
 	l.bindings[p.entry] = cty.ObjectVal(values)
-	name := strings.TrimSuffix(filepath.Base(p.entry), ".hcl")
+	name := trimProfileExtension(filepath.Base(p.entry))
 	if p.entryName != "" {
 		name = p.entryName
 	}

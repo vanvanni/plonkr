@@ -1,0 +1,134 @@
+{
+  "name": "Plonkr",
+  "scopeName": "source.plonkr",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#heredoc"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "match": "\\b(true|false|null)\\b",
+      "name": "constant.language.plonkr"
+    },
+    {
+      "match": "\\b(string|integer|bool)\\b",
+      "name": "storage.type.plonkr"
+    },
+    {
+      "match": "\\b(?:[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\\b",
+      "name": "constant.numeric.plonkr"
+    },
+    {
+      "match": "\\b[a-zA-Z_][\\w-]*(?=\\s*\\()",
+      "name": "support.function.plonkr"
+    },
+    {
+      "match": "\\b(args|plonk)(\\.)",
+      "captures": {
+        "1": {
+          "name": "variable.language.plonkr"
+        },
+        "2": {
+          "name": "punctuation.accessor.plonkr"
+        }
+      }
+    },
+    {
+      "match": "\\b[a-zA-Z_][\\w-]*(?=\\s*=)",
+      "name": "variable.other.property.plonkr"
+    },
+    {
+      "match": "\\b(plonkr|configuration|repository|unit|tasks|task|lock|ssh_connect|arguments|argument|validation|include|snippet|plugin|proxmox)\\b",
+      "name": "keyword.control.plonkr"
+    },
+    {
+      "match": "[{}\\[\\](),]",
+      "name": "punctuation.section.plonkr"
+    },
+    {
+      "match": "[=+*/!<>?:%-]",
+      "name": "keyword.operator.plonkr"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.plonkr",
+          "begin": "#",
+          "end": "$"
+        },
+        {
+          "name": "comment.line.double-slash.plonkr",
+          "begin": "//",
+          "end": "$"
+        },
+        {
+          "name": "comment.block.plonkr",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.plonkr",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "match": "\\\\(?:[nrt\"\\\\]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})",
+          "name": "constant.character.escape.plonkr"
+        },
+        {
+          "include": "#interpolation"
+        }
+      ]
+    },
+    "interpolation": {
+      "patterns": [
+        {
+          "match": "\\$\\$\\{|%%\\{",
+          "name": "constant.character.escape.plonkr"
+        },
+        {
+          "begin": "(\\$\\{|%\\{)",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.section.interpolation.begin.plonkr"
+            }
+          },
+          "end": "}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.interpolation.end.plonkr"
+            }
+          },
+          "name": "meta.interpolation.plonkr",
+          "patterns": [
+            {
+              "include": "#strings"
+            },
+            {
+              "include": "$self"
+            }
+          ]
+        }
+      ]
+    },
+    "heredoc": {
+      "name": "string.unquoted.heredoc.plonkr",
+      "begin": "<<-?\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*$",
+      "end": "^\\s*\\1\\s*$",
+      "patterns": [
+        {
+          "include": "#interpolation"
+        }
+      ]
+    }
+  }
+}

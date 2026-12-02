@@ -44,7 +44,7 @@ func (l *profileLoader) loadSnippets() error {
 	}
 	definitions := make(map[string]snippet)
 	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".hcl" || protectedMetadata(entry.Name()) {
+		if entry.IsDir() || !isProfileExtension(filepath.Ext(entry.Name())) || protectedMetadata(entry.Name()) {
 			continue
 		}
 		source, err := readRegularFile(snippets, entry.Name(), maxSourceSize)
