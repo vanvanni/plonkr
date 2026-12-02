@@ -1,0 +1,3 @@
+snippet "ensure-nginx" {
+  commands = [script("install-nginx.sh")]
+}

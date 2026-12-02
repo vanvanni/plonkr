@@ -35,7 +35,8 @@
 <a href="reference.html">Profile reference</a>
 <a href="repositories.html">Repository SSH keys</a>
 <a href="execution.html">Execution and results</a>
-<a href="examples.html">Examples</a></nav></aside>
+<a href="examples.html">Examples</a>
+<a href="ai.html">AI assistants</a></nav></aside>
 <main class="article" id="main"><p class="kicker">docs / beta — no stable release yet</p><h1 id="overview">Machine setup with Plonkr</h1>
 <p class="lead">Prepare a machine you already have, using a profile that describes its setup.</p><p><strong>Plonkr</strong> is the product; <code>plonk</code> is the command. It configures existing containers, VMs and bare metal that you can reach over SSH. Creating the machine stays with your existing tools.</p>
 <h2 id="status">Read this first</h2>
@@ -47,6 +48,7 @@ plonk run my-host web --dry-run
 plonk run my-host web</code></pre>
 <h2 id="reading">Read the guide</h2>
 <ul><li><a href="profiles.html">Profiles and locations</a>: where profiles live, how names and paths resolve, and subfolders.</li><li><a href="configuration.html">Configuration and tasks</a>: automatic and explicit account creation, tasks, phases and ordering.</li><li><a href="reference.html">Profile reference</a>: every profile key and function, its type, default and effect.</li><li><a href="repositories.html">Repository SSH keys</a>: deploy-key copying, SSH aliases and what a clone needs.</li><li><a href="execution.html">Execution and results</a>: previews, result states, failures, logs and exit codes.</li><li><a href="examples.html">Examples</a>: a complete profile with explanations.</li></ul>
+<p><a href="ai.html">Use Plonkr with an AI assistant</a>: download the complete reference, companion skill and shell/Ansible migration guidance.</p>
 <h2 id="installation">Installation</h2>
 <p>Plonkr is one executable, <code>plonk</code>, built for Linux (amd64, arm64) and Windows (amd64). It uses the OpenSSH client already on your machine. There is no stable release yet: the scripts below install the newest GitHub release, prereleases included, and interfaces may change before stable.</p>
 <p>On Linux:</p>

@@ -35,7 +35,8 @@
 <a href="reference.html" aria-current="page">Profile reference</a>
 <a href="repositories.html">Repository SSH keys</a>
 <a href="execution.html">Execution and results</a>
-<a href="examples.html">Examples</a></nav></aside>
+<a href="examples.html">Examples</a>
+<a href="ai.html">AI assistants</a></nav></aside>
 <main class="article" id="main"><p class="kicker">docs / beta — no stable release yet</p><h1 id="overview">Profile reference</h1>
 <p class="lead">Every key a profile accepts, what it does, and its default.</p><p>Profiles are <a href="https://github.com/hashicorp/hcl">HCL</a> files ending in <code>.hcl</code>. Beta.3 also supports <code>.pnk</code> profiles and snippets with identical syntax. Named profiles and extensionless includes prefer <code>.hcl</code>, then try <code>.pnk</code> only if the HCL file is missing; explicit paths select the specified file. Values accept literals and declared <code>args.NAME</code> inputs of the stated type. Plonkr does not convert configuration values between strings, numbers and bools, and unknown keys are rejected.</p>
 <pre><code class="language-hcl">name    = "Prepare application machine"
