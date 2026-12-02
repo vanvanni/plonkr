@@ -53,6 +53,8 @@ test('TextMate grammar tokenizes strings, comments, interpolation and heredocs',
   let state = tm.INITIAL;
   const lines = [
     ['# note', 'comment.line.number-sign'],
+    ['database {', 'entity.name.type.group'],
+    ['secret = plonk.database.password', 'variable.language'],
     ['name = "hello ${args.name}"', 'meta.interpolation'],
     ['script = [<<-EOF', 'string.unquoted.heredoc'],
     ['echo "hello"', 'string.unquoted.heredoc'],

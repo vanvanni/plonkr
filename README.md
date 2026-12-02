@@ -29,13 +29,14 @@
 
 Plonkr automates the setup work that comes after creating a machine. Describe users, groups, repositories and ordered tasks in a profile, then run it against a host you can already reach over SSH. The command is **plonk**.
 
-**Beta — no stable release yet.** The current version is **2026.12.0-beta.3**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
+**Beta — no stable release yet.** The current version is **2026.12.0-beta.4**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
 
 ## What you can do
 
 - Create users and groups automatically, or defer creation to an explicit task.
 - Combine managed setup operations with ordered shell scripts and reusable snippets.
 - Collect and validate profile arguments before connecting, then forward them explicitly to snippets.
+- Group local `.plonkr` values and reference scalars as `plonk.proxmox.secret`, including same-file aliases and forward references (beta.4+).
 - Clone repositories as the intended user using an existing local deploy-key file, copied byte-for-byte.
 - Render and install systemd units and configure the target timezone.
 - Preview a plan before connecting, enable profile-defined flags, or bypass selected tasks.
@@ -150,6 +151,8 @@ Explicit paths select either extension directly; `plonk init` still generates
 `.hcl` files. Try `go run . validate ./examples/minimal.pnk`.
 The development [VS Code extension](extension/README.md) provides highlighting,
 completion, snippets, hover help, outlines and bundled HCL formatting, with a locally installable VSIX.
+Extension 0.1.3 adds `.plonkr` highlighting and variable-name completion across
+files, including grouped names and unsaved edits; credential values stay hidden.
 
 Named profiles load from your current working directory on Linux and Windows. Keep separate setups in separate directories and run `plonk` from the one you want. Set `PLONK_PROFILES_DIR` or pass `--profiles-dir` to use another directory. Includes, snippets and templates load with the selected profile. Every profile key is listed in the [profile reference](https://plonkr.dev/guide/reference.html).
 

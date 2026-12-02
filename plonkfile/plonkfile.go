@@ -132,6 +132,14 @@ func Load(ctx context.Context, opts Options, want []string) (_ *Set, err error) 
 			return nil, err
 		}
 		set.Reports = append(set.Reports, fmt.Sprintf("variables: %s (%d values)", path, len(values)))
+		merged := map[string]cty.Value{}
+		for name, old := range set.values {
+			merged[name] = old.typed
+		}
+		maps.Copy(merged, values)
+		if _, err := Object(merged); err != nil {
+			return nil, err
+		}
 		for _, name := range slices.Sorted(maps.Keys(values)) {
 			v := values[name]
 			if old, ok := set.values[name]; ok {

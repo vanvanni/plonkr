@@ -31,6 +31,42 @@ async function run() {
   assert.equal(formattingDoc.getText(), formattingDoc.eol === vscode.EndOfLine.CRLF ? expected.replace(/\n/g, '\r\n') : expected);
   const secondEdits = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', formattingDoc.uri, {tabSize: 2, insertSpaces: true});
   assert.equal(secondEdits?.length || 0, 0, 'formatting must be idempotent');
-  console.log('Plonkr extension host: activation, completion, hover, outline and formatting passed.');
+  const variablesDoc = await vscode.workspace.openTextDocument(vscode.Uri.parse('untitled:.plonkr'));
+  assert.equal(variablesDoc.languageId, 'plonkr', '.plonkr must automatically select Plonkr');
+  const extraVariablesDoc = await vscode.workspace.openTextDocument(vscode.Uri.parse('untitled:custom.plonkr'));
+  assert.equal(extraVariablesDoc.languageId, 'plonkr', '*.plonkr must automatically select Plonkr');
+  const variablesEdit = new vscode.WorkspaceEdit();
+  variablesEdit.insert(variablesDoc.uri, new vscode.Position(0, 0), 'proxmox { secret = "hidden-sentinel" }\nalias = plonk.proxmox.s');
+  assert.ok(await vscode.workspace.applyEdit(variablesEdit));
+  const variablesCompletions = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', variablesDoc.uri, variablesDoc.positionAt(variablesDoc.getText().length));
+  assert.ok(variablesCompletions.items.some(item => item.label === 'plonk.proxmox.secret'));
+  assert.ok(!JSON.stringify(variablesCompletions).includes('hidden-sentinel'));
+  if (process.env.PLONKR_EXTENSION_TEST_WORKSPACE) {
+    const fs = require('node:fs/promises');
+    const path = require('node:path');
+    const root = process.env.PLONKR_EXTENSION_TEST_WORKSPACE;
+    assert.equal(vscode.workspace.workspaceFolders[0].uri.fsPath, vscode.Uri.file(root).fsPath);
+    await fs.writeFile(path.join(root, '.plonkr'), 'proxmox { secret = file("must-not-be-opened") }\n');
+    await fs.writeFile(path.join(root, 'main.pnk'), 'plugin "proxmox" {\n token_secret = plonk.proxmox.s');
+    const profile = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(root, 'main.pnk')));
+    const position = profile.positionAt(profile.getText().length);
+    const found = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', profile.uri, position);
+    const secret = found.items.find(item => item.label === 'plonk.proxmox.secret');
+    assert.ok(secret, 'profile completion must discover .plonkr names across files');
+    assert.equal(secret.insertText, 'plonk.proxmox.secret');
+    const range = secret.range.replacing || secret.range;
+    assert.equal(profile.getText(range), 'plonk.proxmox.s');
+    // Unsaved changes must replace disk declarations on the next completion.
+    const openVariables = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(root, '.plonkr')));
+    const change = new vscode.WorkspaceEdit();
+    change.replace(openVariables.uri, new vscode.Range(new vscode.Position(0, 0), openVariables.positionAt(openVariables.getText().length)), 'proxmox { second = "never-show-this" }');
+    assert.ok(await vscode.workspace.applyEdit(change));
+    const updated = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', profile.uri, position);
+    assert.ok(updated.items.some(item => item.label === 'plonk.proxmox.second'));
+    assert.ok(!updated.items.some(item => item.label === 'plonk.proxmox.secret'));
+    assert.ok(!JSON.stringify(updated).includes('never-show-this'));
+    await fs.writeFile(path.join(root, 'host-success.txt'), 'All extension host checks passed, including cross-file and unsaved variable completion.\n');
+  }
+  console.log('Plonkr extension host: activation, highlighting associations, variable completion, hover, outline and formatting passed.');
 }
 module.exports = {run};

@@ -1,3 +1,9 @@
 # Copy to .plonkr, uncomment and fill in. Never commit .plonkr.
 # password = "" # Target commands use $PLONK_PASSWORD
-# proxmox_token = "" # Future provider attributes use plonk.proxmox_token
+# proxmox_token = file("secrets/proxmox-token")
+# proxmox {
+#   endpoint = "https://pve.lan:8006"
+#   id       = "plonkr@pve!deploy"
+#   secret   = plonk.proxmox_token
+# }
+# Profile plugin settings can use plonk.proxmox.endpoint / .id / .secret (beta.4+).
