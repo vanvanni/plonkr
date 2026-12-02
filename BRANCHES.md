@@ -3,7 +3,7 @@
 | Branch | Purpose | Release tags |
 | --- | --- | --- |
 | `main` | Stable releases | `v2026.11.0`, `v2026.11.1`, etc. |
-| `prerelease` | Candidate builds | `v2026.11.0-alpha.1`, `v2026.12.0-beta.2`, `v2026.11.0-rc.1` |
+| `prerelease` | Candidate builds | `v2026.11.0-alpha.1`, `v2026.12.0-beta.3`, `v2026.11.0-rc.1` |
 | `develop` | Ongoing work; no releases | None |
 
 Plonkr uses **CalVer: `YYYY.MM.PATCH`**, with a four-digit year, a two-digit
@@ -14,7 +14,7 @@ if a candidate rolls into another month, start a new version and candidate count
 
 Candidates append `-alpha.N`, `-beta.N` or `-rc.N`. Tag names add a leading `v`;
 the CLI version omits it. Untagged development builds currently identify as
-`2026.12.0-beta.2`. This is the beta being prepared; no tag or published release
+`2026.12.0-beta.3`. This is the beta being prepared; no tag or published release
 is implied by the source version. These numbers express release dates and sequence, not semantic
 compatibility guarantees; document breaking changes in release notes.
 
@@ -32,12 +32,13 @@ stable CLI code is promoted.
 ## Workflows
 
 - **Checks:** Linux vet/race tests, Windows vet/tests, build, tagged acceptance
-  harness compilation and website validation on pushes and pull requests to all
+  harness compilation, website validation and Linux/Windows extension tests on pushes and pull requests to all
   three branches. Multipass VM execution stays opt-in.
 - **Release draft:** a pushed version tag must match the stable or prerelease
   naming above and point to a commit reachable from its designated remote branch.
   It reruns checks, builds Linux amd64/arm64 and Windows amd64 archives, embeds
-  the version, includes CLI docs/examples, and produces SHA-256 checksums. Only
+  the version, includes CLI docs/examples, packages the VS Code extension VSIX,
+  and produces SHA-256 checksums for all four packages. Only
   after those jobs pass does it create a draft GitHub release, marking candidates
   as prereleases. Review acceptance evidence, assets and notes before publication.
   An existing release is never overwritten by a rerun.
@@ -57,7 +58,7 @@ go test -tags multipass ./acceptance -v -count=1 -timeout 45m
 ```
 
 Create an annotated tag on the chosen commit after promotion, for example
-`git tag -a v2026.12.0-beta.2 -m "v2026.12.0-beta.2"` on `prerelease`.
+`git tag -a v2026.12.0-beta.3 -m "v2026.12.0-beta.3"` on `prerelease`.
 Push the branch before pushing the tag so remote ancestry checks can succeed.
 Do not tag `develop`; release checks reject its unpromoted commits.
 

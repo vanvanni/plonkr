@@ -103,11 +103,14 @@ func TestMultipass(t *testing.T) {
 	}
 	must(root, "go", "build", "-o", binary, ".")
 	must(root, binary, "version")
-	examples, err := filepath.Glob(filepath.Join(root, "examples", "*.hcl"))
+	examples, err := filepath.Glob(filepath.Join(root, "examples", "*"))
 	if err != nil || len(examples) == 0 {
 		t.Fatalf("examples: %v", err)
 	}
 	for _, example := range examples {
+		if ext := filepath.Ext(example); ext != ".hcl" && ext != ".pnk" {
+			continue
+		}
 		must(root, binary, "validate", example, "--profiles-dir", filepath.Join(root, "examples"))
 	}
 	// No host SSH or real credentials are used by validation.
@@ -222,7 +225,7 @@ func sourceArchive(root, destination string) (err error) {
 			// assets, editable designs, generated output or workspace tooling.
 			if filepath.Dir(path) == root {
 				switch name {
-				case "docs", "scripts", "dist", "node_modules", ".github", ".agents", ".claude":
+				case "docs", "scripts", "dist", "node_modules", "extension", ".github", ".agents", ".claude":
 					return filepath.SkipDir
 				}
 			}
@@ -232,7 +235,7 @@ func sourceArchive(root, destination string) (err error) {
 			return fmt.Errorf("refusing source symlink %s", path)
 		}
 		ext := filepath.Ext(name)
-		if ext != ".go" && ext != ".hcl" && ext != ".tmpl" && ext != ".py" && name != "go.mod" && name != "go.sum" {
+		if ext != ".go" && ext != ".hcl" && ext != ".pnk" && ext != ".tmpl" && ext != ".py" && name != "go.mod" && name != "go.sum" {
 			return nil
 		}
 		rel, err := filepath.Rel(root, path)

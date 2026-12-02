@@ -1,0 +1,69 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {scan, suggestions} = require('../language.cjs');
+
+test('completes the actual enclosing block in incomplete profiles', () => {
+  for (const [source, wanted, absent] of [
+    ['', 'configuration', 'order'],
+    ['tasks { ', 'task', 'timezone'],
+    ['tasks { task "x" { ', 'script', 'timezone'],
+    ['tasks { task "x" { lock { ', 'exists', 'order'],
+    ['arguments { argument "port" { validation { ', 'min', 'task'],
+    ['{ configuration { ', 'timezone', 'order']
+  ]) {
+    const names = suggestions(source).map(x => x.name);
+    assert.ok(names.includes(wanted), source);
+    assert.ok(!names.includes(absent), source);
+  }
+  assert.ok(suggestions('tasks { task "x" { script = [').some(x => x.insert === 'run("${1:snippet}")'));
+});
+
+test('comments, escaped strings and heredocs do not change structural context', () => {
+  for (const body of [
+    '# }\n', '// }\n', '/* } */', 'script = ["echo \\"}\\"]"]\n',
+    'script = [<<-SHELL\necho "} # {"\n  SHELL\n]\n'
+  ]) assert.equal(scan('tasks { task "x" { ' + body).context, 'task', body);
+  for (const body of ['# unfinished', '// unfinished', '/* unfinished', '/* unfinished\n', 'script = ["unfinished', 'script = [<<EOF\n}']) {
+    assert.deepEqual(suggestions('tasks { task "x" { ' + body), [], body);
+  }
+});
+
+test('outline spans blocks and ignores fake blocks inside commands', () => {
+  const text = 'tasks { task "real" { script = ["task fake { }"] } }';
+  const symbols = scan(text).symbols;
+  assert.deepEqual(symbols.map(x => x.type), ['tasks', 'task']);
+  assert.equal(symbols[1].label, 'real');
+  assert.equal(text.slice(symbols[1].start, symbols[1].end), 'task "real" { script = ["task fake { }"] }');
+});
+
+test('TextMate grammar tokenizes strings, comments, interpolation and heredocs', async () => {
+  const tm = require('vscode-textmate');
+  const onig = require('vscode-oniguruma');
+  const wasm = await fs.readFile(require.resolve('vscode-oniguruma/release/onig.wasm'));
+  await onig.loadWASM(wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength));
+  const grammarPath = path.join(__dirname, '../syntaxes/plonkr.tmLanguage.json');
+  const registry = new tm.Registry({
+    onigLib: Promise.resolve({createOnigScanner: p => new onig.OnigScanner(p), createOnigString: s => new onig.OnigString(s)}),
+    loadGrammar: async () => tm.parseRawGrammar(await fs.readFile(grammarPath, 'utf8'), grammarPath)
+  });
+  const grammar = await registry.loadGrammar('source.plonkr');
+  let state = tm.INITIAL;
+  const lines = [
+    ['# note', 'comment.line.number-sign'],
+    ['name = "hello ${args.name}"', 'meta.interpolation'],
+    ['script = [<<-EOF', 'string.unquoted.heredoc'],
+    ['echo "hello"', 'string.unquoted.heredoc'],
+    ['EOF', 'string.unquoted.heredoc'],
+    [']', 'punctuation.section']
+  ];
+  for (const [line, scope] of lines) {
+    const result = grammar.tokenizeLine(line, state);
+    assert.ok(result.tokens.some(t => t.scopes.some(s => s.startsWith(scope))), line);
+    state = result.ruleStack;
+  }
+  assert.equal(state.depth, 1, 'heredoc must close');
+  registry.dispose();
+});
