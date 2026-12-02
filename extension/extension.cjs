@@ -2,6 +2,36 @@
 const vscode = require('vscode');
 const {scan, suggestions, functions, fields} = require('./language.cjs');
 const {format, changedSpan} = require('./format.cjs');
+const {isVariablesFile, variableNames, protectedPath, candidates, readNames, referenceCompletions} = require('./variables.cjs');
+
+async function namesFor(document, token) {
+  if (protectedPath(document.uri.path)) return [];
+  const names = new Set();
+  const workspace = vscode.workspace.getWorkspaceFolder(document.uri);
+  const isVariables = isVariablesFile(document.uri.path);
+  if (isVariables) return variableNames(document.getText());
+  if (!workspace || document.uri.scheme !== 'file') return [...names];
+  const extra = vscode.workspace.getConfiguration('plonkr', document.uri).get('variablesFiles', []);
+  const files = candidates(document.uri.fsPath, workspace.uri.fsPath, extra);
+  async function load(file) {
+    if (token.isCancellationRequested) return undefined;
+    const open = vscode.workspace.textDocuments.find(doc => doc.uri.scheme === 'file' && doc.uri.fsPath === file);
+    if (open) return variableNames(open.getText());
+    if (!vscode.workspace.isTrusted) return undefined;
+    return readNames(file, workspace.uri.fsPath);
+  }
+  for (const file of files.defaults) {
+    const found = await load(file);
+    if (found !== undefined) {
+      found.forEach(name => names.add(name));
+      break;
+    }
+  }
+  for (const file of files.explicit) {
+    (await load(file))?.forEach(name => names.add(name));
+  }
+  return [...names].sort();
+}
 
 function activate(context) {
   const selector = {language: 'plonkr'};
@@ -23,8 +53,23 @@ function activate(context) {
       }
     }),
     vscode.languages.registerCompletionItemProvider(selector, {
-      provideCompletionItems(document, position) {
-        return suggestions(document.getText().slice(0, document.offsetAt(position))).map(entry => {
+      async provideCompletionItems(document, position, token) {
+        const prefix = document.getText().slice(0, document.offsetAt(position));
+        if (/\bplonk\.[a-z0-9_.]*$/.test(prefix) && !scan(prefix).blocked) {
+          return referenceCompletions(prefix, await namesFor(document, token)).map(entry => {
+            const item = new vscode.CompletionItem(entry.name, vscode.CompletionItemKind.Variable);
+            item.insertText = entry.insert;
+            item.range = new vscode.Range(document.positionAt(entry.start), position);
+            item.detail = entry.detail;
+            return item;
+          });
+        }
+        const isVariables = isVariablesFile(document.uri.path);
+        const entries = isVariables ? (scan(prefix).blocked ? [] : [
+          {name: 'file', kind: 'function', insert: 'file("${1:path}")', detail: 'Read a local credential file when the CLI runs.'},
+          {name: 'plonk.', kind: 'value', insert: 'plonk.', detail: 'Reference a scalar in this variables file.'}
+        ]) : suggestions(prefix);
+        return entries.map(entry => {
           const kinds = {block: vscode.CompletionItemKind.Class, field: vscode.CompletionItemKind.Property, function: vscode.CompletionItemKind.Function, value: vscode.CompletionItemKind.Value};
           const item = new vscode.CompletionItem(entry.name, kinds[entry.kind]);
           item.insertText = new vscode.SnippetString(entry.insert);
@@ -33,7 +78,7 @@ function activate(context) {
           return item;
         });
       }
-    }),
+    }, '.'),
     vscode.languages.registerHoverProvider(selector, {
       provideHover(document, position) {
         const range = document.getWordRangeAtPosition(position, /[A-Za-z_][\w-]*/);

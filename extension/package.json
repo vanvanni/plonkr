@@ -1,8 +1,8 @@
 {
   "name": "plonkr",
   "displayName": "Plonkr",
-  "description": "HCL and .pnk language support for Plonkr profiles and snippets (development preview).",
-  "version": "0.1.2",
+  "description": "Plonkr profiles, snippets and .plonkr variables: highlighting, completion and formatting.",
+  "version": "0.1.3",
   "publisher": "vanvanni",
   "license": "GPL-3.0-only",
   "engines": {
@@ -38,13 +38,18 @@
           "plonkr"
         ],
         "extensions": [
-          ".pnk"
+          ".pnk",
+          ".plonkr"
         ],
         "configuration": "./language-configuration.json",
         "icon": {
           "light": "./icons/plonkr-light.svg",
           "dark": "./icons/plonkr-dark.svg"
-        }
+        },
+        "filenames": [
+          ".plonkr",
+          ".plonkr.example"
+        ]
       }
     ],
     "grammars": [
@@ -59,7 +64,21 @@
         "language": "plonkr",
         "path": "./snippets/plonkr.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Plonkr",
+      "properties": {
+        "plonkr.variablesFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "Additional workspace-relative variables files to inspect for declaration names. Used for editor completion only; configure --plonk-file separately for CLI runs. Values are never shown."
+        }
+      }
+    }
   },
   "scripts": {
     "pretest": "npm run build:formatter",

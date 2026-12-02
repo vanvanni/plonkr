@@ -1,5 +1,18 @@
 # Opt-in Multipass acceptance suite
 
+Grouped variables verification (2026-12-02, beta.4 preparation): the full suite
+passed in 564 seconds with native Windows vet/package checks, Linux Go 1.26.0
+vet/race tests and all 23/23 real-SSH scenario groups. The simulated Proxmox API
+scenario now authenticates with `plonk.proxmox.secret`, resolved through a
+same-file forward reference, and retains token-redaction checks through creation,
+repeat runs, static/DHCP discovery and real SSH. All 11 changed CLI source, test
+and fixture hashes matched the guest. The disposable VM was removed.
+Separate local checks passed: parser fuzzing, 13 extension tests, isolated
+installed-VS-Code completion/formatting tests (including cross-file and unsaved
+variables), VSIX packaging and website check/build. Go 1.27.4 vulnerability
+scanning found no reachable vulnerabilities. Native Windows full SSH acceptance
+and Linux arm64 execution remain unverified.
+
 Separate live provider check (2026-12-01, unreleased): Proxmox VE 9.2.21 with
 Ubuntu 26.04 LXC, Windows amd64/Go 1.27.0/native OpenSSH 9.5p2. Verified actual
 creation/start, static/DHCP discovery and authenticated SSH, unchanged reruns,

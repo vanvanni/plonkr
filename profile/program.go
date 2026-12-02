@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/vanvanni/plonkr/plonkfile"
 	"github.com/vanvanni/plonkr/plugin"
 	"github.com/zclconf/go-cty/cty"
 )
@@ -321,12 +322,8 @@ func (p *Program) checkBody(l *profileLoader, body *hclsyntax.Body, ctx *hcl.Eva
 func (p *Program) checkExpression(l *profileLoader, expr hclsyntax.Expression, ctx *hcl.EvalContext, stack []string) error {
 	for _, traversal := range expr.Variables() {
 		if traversal.RootName() == "plonk" {
-			if len(traversal) != 2 {
-				return fmt.Errorf("%s: use plonk.NAME", traversal.SourceRange())
-			}
-			a, ok := traversal[1].(hcl.TraverseAttr)
-			if !ok || !variableName.MatchString(a.Name) {
-				return fmt.Errorf("%s: invalid plonk variable name", traversal.SourceRange())
+			if _, err := plonkfile.ReferenceName(traversal); err != nil {
+				return fmt.Errorf("%s: %w", traversal.SourceRange(), err)
 			}
 		}
 		if traversal.RootName() != "args" && traversal.RootName() != "plonk" {

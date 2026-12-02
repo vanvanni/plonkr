@@ -1,6 +1,6 @@
 # Plonkr for Visual Studio Code
 
-Development preview, version 0.1.2. Open-source under GPL-3.0-only, matching
+Development preview, version 0.1.3. Open-source under GPL-3.0-only, matching
 Plonkr. This folder is self-contained so it can move into its own repository
 later. It is not published to the Marketplace.
 
@@ -13,7 +13,7 @@ Go 1.27.4 and may download that toolchain), then run from this folder:
 npm ci
 npm test
 npm run package
-code --install-extension plonkr-0.1.2.vsix
+code --install-extension plonkr-0.1.3.vsix
 ```
 
 Or choose **Extensions: Install from VSIX…** in VS Code and select that file.
@@ -28,7 +28,7 @@ this generated folder is included in the VSIX.
 
 ## Files and features
 
-- `.pnk` files automatically use the **Plonkr** language.
+- `.pnk`, `.plonkr`, `*.plonkr` and `.plonkr.example` files automatically use the **Plonkr** language.
 - For a Plonkr `.hcl` file, select **Plonkr** from the status-bar language picker.
   For a dedicated setup workspace, use this workspace setting:
 
@@ -67,9 +67,21 @@ Copy-Item docs/design/assets/identity/plonkr-mark.svg extension/icons/plonkr-dar
 Copy-Item docs/design/assets/identity/plonkr-mark-on-light.svg extension/icons/plonkr-light.svg
 ```
 
-The installed extension only inspects the open document and loads its bundled
-formatter files. It launches no external commands, reads no secret files and
-contacts no services; it also works in untrusted workspaces.
+The installed extension loads its bundled formatter and inspects variable declaration
+names for completion. In trusted local filesystem workspaces it reads the nearest
+`.plonkr` from the profile directory up to the workspace root, plus optional
+workspace-relative files in `plonkr.variablesFiles`. It reads at most 1 MiB per
+file, skips Syncthing metadata and symlinks outside the workspace, never follows
+`file()`, and never displays variable values. Unsaved open documents take
+precedence over disk. In untrusted workspaces only already-open documents supply
+names; outside a workspace, variables files complete their own declarations.
+It launches no external commands and contacts no services.
+
+Type `plonk.` or `plonk.proxmox.` in a profile for variable-name completion.
+References inside `.plonkr` use that file's own declarations. Groups and direct
+references require Plonkr 2026.12.0-beta.4 or newer. These editor discovery hints
+cannot infer CLI `--profiles-dir`, `--plonk-file` or environment overrides;
+configure the editor's `plonkr.variablesFiles` separately when needed.
 
 ## Formatting
 
@@ -111,7 +123,8 @@ for PNK named-profile and snippet discovery.
 `language.cjs` holds the editor vocabulary, `syntaxes/` the TextMate grammar,
 and `snippets/` the templates. The Go parser is authoritative. Completion uses
 a tolerant lexical block scan, not a full HCL type checker: it does not resolve
-includes, resource names, argument names or plugins dynamically. Suggestions
+includes, resource names, argument names or plugins dynamically. Variable-name
+completion reads declarations lexically, without evaluating expressions. Suggestions
 are hints and may need editing for the current phase or value type.
 There is no language server, semantic validation or automatic CLI
 execution in this preview. Use `plonk validate PROFILE` for validation.
@@ -133,7 +146,11 @@ code --wait --user-data-dir <temporary-user-directory> --extensions-dir <tempora
 ```
 
 Use fresh temporary directories to keep your normal VS Code profile untouched.
-The host test checks activation, completion, hover, document symbols and formatting.
+The host test checks activation, completion, hover, document symbols, formatting
+and variables-file association. Set `PLONKR_EXTENSION_TEST_WORKSPACE` to a fresh
+temporary folder and launch that folder to also check cross-file variable
+completion, replacement ranges and unsaved edits; a successful run writes
+`host-success.txt` there.
 
 Packaging follows the [VS Code extension packaging guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).
 Providers use the [VS Code language APIs](https://code.visualstudio.com/api/language-extensions/programmatic-language-features).
