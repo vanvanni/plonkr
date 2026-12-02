@@ -168,6 +168,16 @@ for cloning and subsequent pulls. Existing unrelated SSH configuration is preser
 
 Work runs sequentially and stops at the first failure. There is no automatic rollback. Shell state does not carry between separate script items. Matching existing checkouts are verified; they are not automatically updated. Logs contain commands and output, so avoid printing secrets from profiles.
 
+## Use Plonkr with an AI assistant
+
+The [AI documentation pack](docs/ai/index.md) provides a complete context file,
+a companion skill and worked shell/Ansible migrations. Give the context to an
+assistant to request examples or convert existing automation. The pack documents
+version compatibility and validation limits; it does not train a model or execute
+generated setups. Build the downloadable files with `npm run build`, or use the
+AI documentation link in the deployed guide once these changes are published.
+Maintainers can check the recipe profiles offline with `npm run check:ai`.
+
 ## Development and testing
 
 Run from the repository root:

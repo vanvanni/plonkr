@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI assistants · Plonkr</title>
+<meta name="description" content="Use Plonkr with an AI assistant: complete reference, companion skill and shell or Ansible migration examples.">
+<meta name="theme-color" content="#0D0E12">
+<link rel="canonical" href="https://plonkr.dev/guide/ai.html">
+<link rel="icon" href="../assets/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../assets/site.webmanifest">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="logo" href="../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
+    <nav class="nav" id="site-nav" aria-label="Main navigation">
+      <a href="../index.html#compare">The problem</a>
+      <a href="../index.html#how">How it goes</a>
+      <a href="../index.html#status">Status</a>
+      <a href="index.html" aria-current="page">Docs</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap"><div class="docs-layout">
+<aside class="sidebar" aria-label="Documentation"><h4>Documentation</h4><nav><a href="index.html">Guide</a>
+<a href="profiles.html">Profiles and locations</a>
+<a href="configuration.html">Configuration and tasks</a>
+<a href="reference.html">Profile reference</a>
+<a href="repositories.html">Repository SSH keys</a>
+<a href="execution.html">Execution and results</a>
+<a href="examples.html">Examples</a><a href="ai.html" aria-current="page">AI assistants</a></nav></aside>
+<main class="article" id="main"><h1 id="overview">Use Plonkr with an AI assistant</h1>
+<p>Give your assistant the Plonkr reference and worked examples to help it write setups, explain existing profiles or translate shell scripts and Ansible playbooks. The context identifies the CLI version it documents; compare it with <code>plonk version</code>.</p>
+<h2 id="context">Get the context</h2>
+<ul><li><a href="../ai/plonkr/references/plonkr-full.txt">Complete AI context</a>: CLI manual, profile reference, execution and variables guides, migration guidance and complete recipe files in one text file.</li><li><a href="../ai/index.md">Usage and installation instructions</a>: attach the context to a conversation or install the companion skill.</li><li><a href="../ai/plonkr/SKILL.md">Plonkr skill</a>: download with <code>references/plonkr-full.txt</code> into a <code>plonkr</code> skill folder using your client's documented skills directory.</li><li><a href="../ai/migration.md">Migration guide</a>: how shell commands and Ansible concepts map to Plonkr, including unsupported behavior.</li><li><a href="../llms.txt">AI documentation index</a>: a short entry point for tools that can read it.</li></ul>
+<h2 id="ask">Ask for an example</h2>
+<pre><code>Read the attached Plonkr context. Convert this Ansible playbook into a
+Plonkr setup for the documented version. Include every profile, snippet,
+script and template. Explain any behavior that does not translate.
+Validate offline if the CLI is available. Do not apply it to a host.</code></pre>
+<p>You can also ask for a new example, a profile explanation, or a review of ordering, shell quoting, secrets and rerun behavior. Supply the target OS and installed version, and replace private data with placeholders before sharing it.</p>
+<h2 id="limits">Understand the checks</h2>
+<p>This pack supplies context; it does not train a model or guarantee that every assistant discovers it automatically. The website tracks its deployed branch; use the matching Git tag for other versions.</p>
+<p><code>plonk validate PROFILE</code> is offline. Check its output for missing arguments and unresolved variables: success alone does not establish that the setup is fully resolved. A dry run previews a plan without SSH, but plugin previews may read provider APIs. Neither proves shell correctness or equivalence to Ansible modules.</p>
+<p>The new shell and nginx migration examples are checked by offline validation and plan previews. Live execution, Ansible equivalence and automatic skill discovery across clients remain unverified. Applying generated setups requires a separate execution decision.</p>
+</main>
+<aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">AI assistants</a><a href="#context">Get the context</a><a href="#ask">Ask for an example</a><a href="#limits">Understand the checks</a></nav></aside>
+</div></div>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-base" style="margin-top:0;border-top:0;padding-top:0">
+      <span>plonkr · documentation</span>
+      <span>Pre-release docs · plonkr.dev</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

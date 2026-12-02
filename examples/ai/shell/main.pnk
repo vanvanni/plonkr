@@ -1,0 +1,8 @@
+name = "Migrate a stateful POSIX script"
+
+tasks {
+  task "Configure demo directory" {
+    order  = 10
+    script = [script("configure.sh")]
+  }
+}

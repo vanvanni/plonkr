@@ -212,3 +212,19 @@ the final result summary. It documents default-no target host-key approval and
 session-only pinning. Existing terminal demo assets are unchanged and do not yet
 illustrate this output. Static website validation passed (10 pages, 301 local
 links/assets). No new browser layout or accessibility verification was performed.
+
+### AI documentation, 2026-12-02
+
+Added a guide page and navigation link using the existing Pegs layout and styles.
+The build publishes an explicit set of Markdown skill/context entry points and a
+complete text reference assembled from public manuals and recipes. Design inputs,
+workspace policy and local variables are outside the pack's explicit input list.
+No runtime JavaScript, branding changes or new design direction was introduced.
+
+Verification: website checks/build passed (11 HTML pages, 341 local links/assets),
+including export exclusion tests, code-preserving article extraction, bundled skill
+reference resolution and a CLI-version review gate. Seven recipe profiles passed
+offline validation; six non-provider profiles passed dry-run previews. The Proxmox
+check used a temporary synthetic token and did not contact an API. The skill's
+frontmatter passed validation. Live migration equivalence, cross-client skill
+selection, browser layout/accessibility and deployment were not newly verified.
