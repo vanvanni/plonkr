@@ -188,7 +188,11 @@ class Suite:
         source = source.replace('script = ["hostname", "id"]',
                                 'script = ["echo PROXMOX_SSH_READY; id"]')
         variables = self.scratch / "proxmox.plonkr"
-        variables.write_text('proxmox_token = "fixture-token-secret"\n')
+        # Exercise grouped names and a forward alias through the real CLI and
+        # provider, retaining the existing flat example's compatibility.
+        source = source.replace('plonk.proxmox_token', 'plonk.proxmox.secret')
+        variables.write_text('proxmox { secret = plonk.proxmox_token }\n'
+                             'proxmox_token = "fixture-token-secret"\n')
         variables.chmod(0o600)
         with ProxmoxAPI(self.scratch / "proxmox-api") as api:
             source = source.replace('endpoint     = "https://pve.lan:8006"',

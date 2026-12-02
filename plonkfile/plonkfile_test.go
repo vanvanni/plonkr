@@ -58,7 +58,7 @@ func TestRejectGrammarWithoutValueLeak(t *testing.T) {
 		`value = onepassword("` + sentinel + `")`, `value = aws_secret("x")`,
 		`value = azure_secret("x")`, `value = gcp_secret("x")`, `value = sops("x")`,
 		`Value = "` + sentinel + `"`, `_value = 1`, `bad-name = 1`, strings.Repeat("v", 65) + ` = 1`,
-		`section { value = "` + sentinel + `" }`, "value = 1\nvalue = 2\n",
+		`section "label" { value = "` + sentinel + `" }`, "value = 1\nvalue = 2\n",
 		`value = "` + sentinel, `value = "\u0000"`, "value = \"\xff\"",
 		`value = "` + strings.Repeat("x", maxValueSize+1) + `"`,
 		strings.Repeat("#", maxFileSize+1),

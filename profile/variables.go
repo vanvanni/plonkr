@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/vanvanni/plonkr/plonkfile"
 	"github.com/vanvanni/plonkr/secret"
 	"github.com/zclconf/go-cty/cty"
 )
@@ -34,9 +35,9 @@ func EnvironmentNames(command string) []string {
 func plonkNames(expr hcl.Expression) []string {
 	names := map[string]bool{}
 	for _, t := range expr.Variables() {
-		if t.RootName() == "plonk" && len(t) == 2 {
-			if a, ok := t[1].(hcl.TraverseAttr); ok {
-				names[a.Name] = true
+		if t.RootName() == "plonk" {
+			if name, err := plonkfile.ReferenceName(t); err == nil {
+				names[name] = true
 			}
 		}
 	}
@@ -58,8 +59,13 @@ func (p *Program) variableContext(ctx *hcl.EvalContext) *hcl.EvalContext {
 		values[name] = cty.StringVal("[unresolved]")
 	}
 	maps.Copy(values, p.variables)
+	object, err := plonkfile.Object(values)
+	if err != nil {
+		// Conflicting profile references are diagnosed before this context is used.
+		object = cty.EmptyObjectVal
+	}
 	child := ctx.NewChild()
-	child.Variables = map[string]cty.Value{"plonk": cty.ObjectVal(values)}
+	child.Variables = map[string]cty.Value{"plonk": object}
 	return child
 }
 
@@ -137,7 +143,7 @@ func (p *Program) variableNeeds(plan *Plan, flags, bypass map[string]bool) ([]st
 		}
 	}
 	for name := range names {
-		if !variableName.MatchString(name) {
+		if strings.HasPrefix(name, "invalid token $") {
 			return nil, nil, fmt.Errorf("%s: use $PLONK_ followed by the upper-case variable name", name)
 		}
 	}
@@ -148,6 +154,14 @@ func (p *Program) variableNeeds(plan *Plan, flags, bypass map[string]bool) ([]st
 
 // BindVariables binds controller values without mutating the reusable program.
 func (p *Program) BindVariables(args, values map[string]cty.Value, selection ...map[string]bool) (*Plan, error) {
+	namespace := map[string]cty.Value{}
+	for name := range p.variableNames {
+		namespace[name] = cty.StringVal("[unresolved]")
+	}
+	maps.Copy(namespace, values)
+	if _, err := plonkfile.Object(namespace); err != nil {
+		return nil, err
+	}
 	copy := *p
 	copy.variables = maps.Clone(values)
 	if len(selection) == 2 {
@@ -224,6 +238,13 @@ func sensitivePluginAttributes(b *hclsyntax.Block) []string {
 func (p *Program) checkVariableLocations(body *hclsyntax.Body, blockType string) error {
 	_, provider := p.plugins.Get(blockType)
 	for name, a := range body.Attributes {
+		for _, traversal := range a.Expr.Variables() {
+			if traversal.RootName() == "plonk" {
+				if _, err := plonkfile.ReferenceName(traversal); err != nil {
+					return fmt.Errorf("%s: %w", traversal.SourceRange(), err)
+				}
+			}
+		}
 		for _, n := range plonkNames(a.Expr) {
 			p.variableNames[n] = true
 		}
@@ -238,6 +259,13 @@ func (p *Program) checkVariableLocations(body *hclsyntax.Body, blockType string)
 		if err := p.checkVariableLocations(b.Body, b.Type); err != nil {
 			return err
 		}
+	}
+	values := map[string]cty.Value{}
+	for name := range p.variableNames {
+		values[name] = cty.StringVal("[unresolved]")
+	}
+	if _, err := plonkfile.Object(values); err != nil {
+		return err
 	}
 	return nil
 }
