@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -75,7 +74,7 @@ func (l *profileLoader) load(name string, stack []string, supplied map[string]ct
 	if slices.Contains(stack, name) {
 		return compiledProfile{}, fmt.Errorf("profile include cycle: %s", strings.Join(append(stack, name), " -> "))
 	}
-	filename := filepath.Join(l.base, name+".hcl")
+	filename := l.program.profileFiles[name]
 	values, err := bindArguments(l.program.documents[filename].arguments, supplied, true)
 	if err != nil {
 		return compiledProfile{}, fmt.Errorf("include %q: %w", name, err)
