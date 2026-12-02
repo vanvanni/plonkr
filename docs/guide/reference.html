@@ -378,7 +378,7 @@ tasks {
 }</code></pre>
 <h2 id="variables">Variables file</h2>
 <p><strong>Available in beta.6.</strong> Variables files keep credentials local and pass them only to steps that use them. See <a href="variables.html">the variables guide</a>.</p>
-<p>Controller expressions use <code>plonk.NAME</code> only in plugin attributes and unit <code>vars</code>. Target commands use <code>$PLONK_NAME</code>; each step receives only names it mentions, including mentions in quotes and comments. Missing active values stop a run before SSH. Bypassed tasks, disabled steps and unused definitions do not require values. The target prefix <code>PLONK_</code> and flag name <code>plonk-file</code> are reserved.</p>
+<p>Controller expressions use <code>plonk.NAME</code> or <code>plonk.GROUP.NAME</code> (grouped values since 2026.12.0-beta.4) only in plugin attributes and unit <code>vars</code>. Target commands use <code>$PLONK_NAME</code>; each step receives only names it mentions, including mentions in quotes and comments. Missing active values stop a run before SSH. Bypassed tasks, disabled steps and unused definitions do not require values. The target prefix <code>PLONK_</code> and flag name <code>plonk-file</code> are reserved.</p>
 <h2 id="layout">Directory layout</h2>
 <pre><code>profiles/
 ├── app-machine.hcl

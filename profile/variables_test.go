@@ -129,3 +129,38 @@ func FuzzEnvironmentNames(f *testing.F) {
 		}
 	})
 }
+
+func TestSensitiveGroupedUnitVariablesAndReusableBinding(t *testing.T) {
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, "files"), 0700)
+	os.WriteFile(filepath.Join(dir, "files", "test.service"), []byte("[Service]\nEnvironment=PASSWORD=${password}\n"), 0600)
+	p, err := Prepare([]byte(`unit "test.service" {
+ source="test.service"
+ vars={password=plonk.database.password}
+}
+tasks {
+ task "install" {
+ order=10
+ setup=[unit("test.service")]
+}
+}
+`), "test.hcl", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, _, err := p.VariableNeeds(nil, nil, nil)
+	if err != nil || !reflect.DeepEqual(names, []string{"database.password"}) {
+		t.Fatal(names, err)
+	}
+	for _, value := range []string{"sentinel-first", "sentinel-second"} {
+		plan, err := p.BindVariables(nil, map[string]cty.Value{"database.password": cty.StringVal(value)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		u := plan.Units["test.service"]
+		if !u.Sensitive || !strings.Contains(u.Content, value) {
+			t.Fatal("unit not bound privately")
+		}
+		plan.ClosePlugins()
+	}
+}

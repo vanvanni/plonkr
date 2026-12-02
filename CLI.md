@@ -1,4 +1,4 @@
-# Plonkr CLI (`plonk`) — v2026.12.0-beta.3
+# Plonkr CLI (`plonk`) — v2026.12.0-beta.4
 
 This guide covers the `plonk` command in detail: commands and options, profile
 syntax beyond the basics, execution behavior and edge cases. The
@@ -611,7 +611,7 @@ like inline commands. `script()` is not allowed in `setup`.
 ## Variables file
 
 Keep local secrets in an uncommitted `.plonkr` next to your profiles. Use
-`plonk.NAME` in plugin attributes and unit vars, and `$PLONK_NAME` in shell
+`plonk.NAME` or `plonk.GROUP.NAME` in plugin attributes and unit vars, and `$PLONK_NAME` in shell
 commands. Each step receives only the names it mentions, over SSH stdin, with no
 values in its command line. Unit templates using these values install as root
 with mode 0600. Variable steps reject `--tty`.
@@ -623,7 +623,34 @@ active values fail before keys, logs or SSH; validate and dry run report them as
 unresolved. Bypassed work and unused definitions require no credentials.
 
 Files contain string, signed integer or bool assignments, with only literal
-expressions and `file("path")`. No interpolation, other references or commands.
+expressions, `file("path")`, and direct `plonk.NAME` / `plonk.GROUP.NAME` references.
+**2026.12.0-beta.4 adds unlabelled groups and references:**
+
+```hcl
+# .plonkr — keep out of Git
+proxmox_token = file("secrets/proxmox-token")
+proxmox {
+  endpoint = "https://pve.lan:8006"
+  id       = "plonkr@pve!deploy"
+  secret   = plonk.proxmox_token
+}
+```
+
+In a profile, use `endpoint = plonk.proxmox.endpoint`,
+`token_id = plonk.proxmox.id` and `token_secret = plonk.proxmox.secret`
+inside `plugin "proxmox"`. Groups can nest; every name segment follows
+`[a-z][a-z0-9_]{0,63}`, with at most 16 segments. References point to scalar
+leaves in the **same variables file**, including forward references; cycles,
+missing references, duplicate groups and scalar/group conflicts fail. References
+are resolved independently in each file before later files override individual
+leaves; overriding a referenced source in a later file does not recompute aliases.
+Files allow at most 1024 values and groups; the merged set allows 1024 scalar
+leaves. Empty groups contribute no values. Group objects cannot be used as values.
+Shell commands still use flat names: declare `proxmox_secret = plonk.proxmox.secret`
+in the same variables file, then use `$PLONK_PROXMOX_SECRET`. No automatic underscore
+mapping is performed, so grouped paths cannot collide with existing flat names.
+No interpolation, computed references, labelled blocks, commands, lists or maps.
+
 Relative credential files are confined to the source directory; one trailing
 newline is removed. Credentials that Unicode normalization would change are
 refused. See the [full variables guide](docs/guide/variables.html) for permission,
