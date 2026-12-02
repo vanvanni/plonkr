@@ -1,0 +1,79 @@
+{
+  "name": "plonkr",
+  "displayName": "Plonkr",
+  "description": "HCL and .pnk language support for Plonkr profiles and snippets (development preview).",
+  "version": "0.1.2",
+  "publisher": "vanvanni",
+  "license": "GPL-3.0-only",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vanvanni/plonkr.git",
+    "directory": "extension"
+  },
+  "main": "./extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "configurationDefaults": {
+      "[plonkr]": {
+        "editor.defaultFormatter": "vanvanni.plonkr"
+      }
+    },
+    "languages": [
+      {
+        "id": "plonkr",
+        "aliases": [
+          "Plonkr",
+          "plonkr"
+        ],
+        "extensions": [
+          ".pnk"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/plonkr-light.svg",
+          "dark": "./icons/plonkr-dark.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "plonkr",
+        "scopeName": "source.plonkr",
+        "path": "./syntaxes/plonkr.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "plonkr",
+        "path": "./snippets/plonkr.json"
+      }
+    ]
+  },
+  "scripts": {
+    "pretest": "npm run build:formatter",
+    "build:formatter": "node scripts/build-formatter.cjs",
+    "vscode:prepublish": "npm run build:formatter",
+    "test": "node --test test/*.test.cjs",
+    "package": "vsce package --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.3.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
+  }
+}
