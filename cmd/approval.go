@@ -38,6 +38,29 @@ func approveHostKey(ctx context.Context, host, fingerprint string, in io.Reader,
 	return err
 }
 
+func approveTLSCertificate(ctx context.Context, endpoint, fingerprint string, in io.Reader, out io.Writer, interactive bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(out, "\nHTTPS cannot verify the certificate for %s.\nPresented certificate SHA-256: %s\nVerify this fingerprint through a trusted channel before sending API credentials.\n", ui.MessageText(endpoint, "", false), ui.MessageText(fingerprint, "", false)); err != nil {
+		return err
+	}
+	if !interactive {
+		return errors.New("HTTPS certificate requires interactive approval or a verified tls_fingerprint (--force and --auto-approve do not approve server identity)")
+	}
+	if _, err := fmt.Fprint(out, "Trust this certificate for this run and continue? [y/N]: "); err != nil {
+		return err
+	}
+	if err := readApproval(ctx, in, out); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return err
+		}
+		return errors.New("HTTPS certificate not approved; no API request was sent")
+	}
+	_, err := fmt.Fprintln(out, "Certificate approved for this run. System trust and profile settings are unchanged.")
+	return err
+}
+
 func approveKeyReplacement(ctx context.Context, repo profile.Repository, in io.Reader, out io.Writer, auto bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
