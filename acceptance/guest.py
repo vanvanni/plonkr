@@ -942,6 +942,41 @@ tasks {
             os.close(master)
 
     def waiting(self):
+        identity_root = self.scratch / "ssh-identity"
+        identity_root.mkdir()
+        key = identity_root / "key with spaces"
+        shutil.copyfile(self.control, key)
+        key.chmod(0o600)
+        before = hashlib.sha256(key.read_bytes()).hexdigest()
+        alias = "plonkr-explicit-identity"
+        with (Path.home() / ".ssh" / "config").open("a") as stream:
+            stream.write(f"\nHost {alias}\n  HostName 127.0.0.1\n  User ubuntu\n"
+                         f"  IdentityFile {self.deploy}\n  IdentitiesOnly yes\n"
+                         f"  UserKnownHostsFile {self.known}\n  StrictHostKeyChecking yes\n"
+                         "  BatchMode yes\n  ConnectTimeout 5\n")
+        run("ssh", alias, "true", expected=255)
+        identity_env = dict(self.env, PLONK_PROFILES_DIR=str(identity_root))
+        (identity_root / ".plonkr").write_text("ssh_dir = " + quote(identity_root) + "\n")
+        profile = ('tasks {\n task "Connect" {\n order = 0\n ssh_connect {\n'
+                   ' host = ' + quote(alias) + '\n timeout = "1s"\n'
+                   ' identity_file = "${plonk.ssh_dir}/key with spaces"\n }\n }\n'
+                   ' task "Work" {\n order = 1\n script = ["id -un"]\n }\n}\n')
+        (identity_root / "main.hcl").write_text(profile)
+        self.cli("validate", "main", env=identity_env)
+        preview = self.cli("run", "main", "--dry-run", env=identity_env)
+        check("planned" in preview.stdout, "Explicit identity dry run was not planned")
+        output = self.cli("run", "main", "--no-tui", env=identity_env).stdout
+        check("SSH target:" in output and "ubuntu" in output,
+              "Explicit identity did not authenticate and execute subsequent work")
+        check(hashlib.sha256(key.read_bytes()).hexdigest() == before,
+              "Controller identity file changed")
+        check("PRIVATE KEY" not in output, "Private key contents leaked to output")
+        key.unlink()
+        self.cli("validate", "main", env=identity_env)
+        self.cli("run", "main", "--dry-run", env=identity_env)
+        failed = self.cli("run", "main", "--no-tui", env=identity_env, expected=1)
+        check("identity_file" in failed.stdout and "SSH target:" not in failed.stdout,
+              "Missing explicit identity fell back to configured authentication")
         self.write("wait-ssh", 'tasks {\n task "SSH" {\n order = 0\n ssh_connect {\n host = '
                    + quote(self.host) + '\n timeout = "15s"\n }\n }\n}\n')
         preview = self.cli("run", "wait-ssh", "--dry-run")

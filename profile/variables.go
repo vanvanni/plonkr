@@ -119,6 +119,9 @@ func (p *Program) variableNeeds(plan *Plan, flags, bypass map[string]bool) ([]st
 			if step.Op == OpUnit {
 				add(plan.Units[step.Resource].Variables, "unit "+step.Resource)
 			}
+			if step.Op == OpSSHConnect {
+				add(step.Connection.Variables, "ssh_connect identity_file")
+			}
 			pn, rn := step.Plugin, step.Resource
 			if step.Op == OpSSHConnect && step.Connection.Source != "" {
 				pn, rn, _ = strings.Cut(step.Connection.Source, ".")
@@ -255,7 +258,9 @@ func (p *Program) checkVariableLocations(body *hclsyntax.Body, blockType string)
 		for _, n := range plonkNames(a.Expr) {
 			p.variableNames[n] = true
 		}
-		allowed := (blockType == "unit" && name == "vars") || ((provider || blockType == "plugin") && name != "action" && name != "ensure")
+		allowed := (blockType == "unit" && name == "vars") ||
+			(blockType == "ssh_connect" && name == "identity_file") ||
+			((provider || blockType == "plugin") && name != "action" && name != "ensure")
 		if !allowed {
 			if err := rejectPlonk(a.Expr); err != nil {
 				return err

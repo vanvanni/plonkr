@@ -236,6 +236,31 @@ otherwise follows OpenSSH configuration; do not also put a user in `host`.
 OpenSSH configuration supplies identity files, ports and host-key policy.
 Settings may use `args.*` and are checked before execution.
 
+**Added in 2026.12.0-beta.11:** set `identity_file` to a
+private-key file on the controller, without reading its contents into the profile:
+
+```hcl
+ssh_connect {
+  source        = "proxmox.lxc_chub"
+  user          = "root"
+  identity_file = "${plonk.ssh_dir}/id_ed25519"
+  timeout       = "1m"
+}
+```
+
+Define `ssh_dir` in your private `.plonkr`, for example `"C:/Users/alice/.ssh"`
+on Windows or `"/home/alice/.ssh"` on Linux. A literal path or `args.*` is also
+accepted. Relative paths resolve from the setup root; `~/` uses the controller's
+home directory. Empty paths and NUL/newline characters are rejected. The file
+must exist and be regular when connecting; validation and dry runs do not read
+the key. OpenSSH receives `-i PATH -o IdentitiesOnly=yes` for all connection
+probes and subsequent SSH operations. Configured identity files can still be
+considered by OpenSSH; unrelated agent identities are excluded. Omitting the
+field preserves existing OpenSSH authentication behavior. Passphrase-protected
+keys must be loaded into `ssh-agent` first because probes use `BatchMode=yes`.
+The matching public key must already be authorized on the target (for Proxmox,
+set `public_keys` during creation).
+
 Exactly one of `host` or `source` is required. `source = "provider.definition"`
 asks that provider to discover the named machine's SSH address at runtime.
 The optional `user` overrides a discovered login user. Discovery is read-only
@@ -295,7 +320,8 @@ run-wide names per provider, while shared includes are still loaded once.
 Arguments may supply non-static attributes. Inline sensitive string attributes
 are hidden in plans, diffs, errors and journals. Uncalled definitions are checked
 structurally but not decoded. The beta.6 variables file integration accepts
-`plonk.NAME` in plugin settings/definitions and unit vars; see below.
+`plonk.NAME` in plugin settings/definitions and unit vars, and in
+`ssh_connect.identity_file` since 2026.12.0-beta.11; see below.
 
 **Added in 2026.12.0-beta.7:** plugin settings and non-static definition attributes also
 accept `read_file(path)` to read a local controller file:
@@ -663,7 +689,8 @@ like inline commands. `script()` is not allowed in `setup`.
 ## Variables file
 
 Keep local secrets in an uncommitted `.plonkr` next to your profiles. Use
-`plonk.NAME` or `plonk.GROUP.NAME` in plugin attributes and unit vars, and `$PLONK_NAME` in shell
+`plonk.NAME` or `plonk.GROUP.NAME` in plugin attributes and unit vars (also
+`ssh_connect.identity_file` since 2026.12.0-beta.11), and `$PLONK_NAME` in shell
 commands. Each step receives only the names it mentions, over SSH stdin, with no
 values in its command line. Unit templates using these values install as root
 with mode 0600. Variable steps reject `--tty`.
