@@ -916,17 +916,19 @@ tasks {
             check("reachable after" in output and "Connection refused" in output, "SSH did not retry until restart")
         finally:
             self.shell("systemctl start ssh.socket ssh.service")
-        self.write("runtime-ssh", 'configuration { users = [{name = "runtimeapp"}] }\n'
+        self.write("runtime-base", 'tasks {\n task "Included work" {\n order = 0\n'
+                   ' script = ["id runtimeapp && touch /tmp/plonkr-runtime-included && echo INCLUDED_READY"]\n }\n}\n')
+        self.write("runtime-ssh", 'include = ["runtime-base"]\nconfiguration { users = [{name = "runtimeapp"}] }\n'
                    'tasks {\n task "Prepare" {\n order = 0\n setup = [log("CONTROLLER_READY"), wait("1s")]\n }\n'
                    ' task "Connect" {\n order = 1\n ssh_connect {\n host = ' + quote(self.host)
                    + '\n timeout = "15s"\n }\n }\n task "Work" {\n order = 2\n'
                    ' lock { exists = ["/tmp/plonkr-runtime-done"] }\n'
-                   ' script = ["id runtimeapp; touch /tmp/plonkr-runtime-done; echo RUNTIME_READY"]\n }\n}\n')
+                   ' script = ["test -f /tmp/plonkr-runtime-included && id runtimeapp && touch /tmp/plonkr-runtime-done && echo RUNTIME_READY"]\n }\n}\n')
         self.cli("run", "runtime-ssh", "--bypass", "Connect", expected=1)
         self.shell("! id runtimeapp >/dev/null 2>&1")
         output = self.cli("run", "runtime-ssh", "--no-tui").stdout
         check("RUNTIME_READY" in output and "SSH target:" in output, "Runtime connection did not reach configuration/work")
-        check(output.index("CONTROLLER_READY") < output.index("SSH target:") < output.index("RUNTIME_READY"), "Runtime ordering failed")
+        check(output.index("CONTROLLER_READY") < output.index("SSH target:") < output.index("INCLUDED_READY") < output.index("RUNTIME_READY"), "Runtime/include ordering failed")
         journal = max(self.logs.glob("*.log"), key=lambda path: path.stat().st_mtime_ns).read_text()
         check("SSH target:" in journal and "reachable after" in journal, "Connection output missing from journal")
         self.cli("run", "runtime-ssh", "--no-tui")  # lock probes use the runtime target too

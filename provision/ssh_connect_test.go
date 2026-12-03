@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,7 +44,17 @@ func TestProviderSSHDiscovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := `plugin "fake" {}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "base.pnk"), []byte(`tasks {
+ task "Included work" {
+  order = 0
+  script = ["echo included"]
+ }
+}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	source := `include = ["base"]
+plugin "fake" {}
 fake "web" { action = "vm" }
 tasks {
  task "Create" {
@@ -60,7 +73,7 @@ tasks {
   script = ["id"]
  }
 }`
-	p, err := profile.Prepare([]byte(source), "runtime.hcl", t.TempDir(), set)
+	p, err := profile.Prepare([]byte(source), "runtime.hcl", dir, set)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,9 +92,21 @@ tasks {
 	if discovered != 0 || created {
 		t.Fatal("dry-run discovered or created machine")
 	}
-	_, err = runner.Run(t.Context(), plan, runner.Options{}, e.Execute, nil)
+	var scripts []string
+	_, err = runner.Run(t.Context(), plan, runner.Options{}, func(ctx context.Context, step profile.Step, stdout, stderr io.Writer) error {
+		if step.Op == profile.OpShell {
+			if !created || discovered != 1 || e.SSH.Host != "ubuntu@discovered-web" {
+				t.Fatal("script ran before machine creation and connection")
+			}
+			scripts = append(scripts, step.Text)
+		}
+		return e.Execute(ctx, step, stdout, stderr)
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Equal(scripts, []string{"echo included", "id"}) {
+		t.Fatalf("script order: %v", scripts)
 	}
 	if discovered != 1 || connected != 1 || !created || e.SSH.Host != "ubuntu@discovered-web" {
 		t.Fatalf("discovered=%d connected=%d created=%t SSH=%+v", discovered, connected, created, e.SSH)
