@@ -7,7 +7,7 @@ import (
 )
 
 // Version identifies the plonk CLI build.
-var Version = "2026.12.0-beta.7"
+var Version = "2026.12.0-beta.8"
 
 func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
