@@ -1,4 +1,4 @@
-# Plonkr CLI (`plonk`) — v2026.12.0-beta.8
+# Plonkr CLI (`plonk`) — v2026.12.0-beta.9
 
 This guide covers the `plonk` command in detail: commands and options, profile
 syntax beyond the basics, execution behavior and edge cases. The
@@ -445,6 +445,18 @@ The plugin never silently escalates permissions or treats HTTP errors as absence
 `validate` is offline. `--dry-run` reads the API to show changes without mutation,
 DHCP discovery or SSH. Failed/timeout API calls stop the run; mutations are not
 automatically retried, and cancelling a wait may leave a Proxmox task running.
+In an interactive terminal, a certificate that fails system CA/hostname validation
+shows its SHA-256 fingerprint and asks `Trust this certificate for this run and
+continue? [y/N]`. Verify the fingerprint through a trusted channel. Approval pins
+that exact certificate for the run before any API credentials or HTTP request are
+sent; changed certificates then fail. Profiles and system trust are unchanged.
+An explicit `tls_fingerprint` remains authoritative: a mismatch never offers an
+override. `--auto-approve` and `--force` do not approve HTTPS identity. Unattended
+runs require CA trust or a verified pin. Offline validation does not connect;
+API dry-run previews can request certificate approval because they read Proxmox.
+Only a failed TLS handshake is retried after approval; sent mutations are never
+retried automatically.
+
 Inspect Proxmox before rerunning after a lost response. TLS pins, permissions and
 the actual guest template should be verified on a disposable container first.
 

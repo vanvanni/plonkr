@@ -264,6 +264,9 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 		}
 
 		work := func(parent context.Context, emit func(runner.Event)) error {
+			parent = plugin.WithTLSApproval(parent, func(ctx context.Context, endpoint, fingerprint string) error {
+				return approveTLSCertificate(ctx, endpoint, fingerprint, stdin, stderr, interactiveInput)
+			})
 			workCtx, cancel := context.WithCancel(parent)
 			defer cancel()
 

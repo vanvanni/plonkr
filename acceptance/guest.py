@@ -202,6 +202,17 @@ class Suite:
                                     + '\n  tls_fingerprint = ' + quote(api.fingerprint))
             path = self.write("proxmox-web", source)
             flags = ("--no-tui", "--plonk-file", variables)
+            unpinned = source.replace('\n  tls_fingerprint = ' + quote(api.fingerprint), '')
+            trust_path = self.write("proxmox-trust", unpinned)
+            refused = self.cli("run", trust_path, "--dry-run", "--auto-approve", *flags, expected=1).stdout
+            check("interactive approval" in refused and not api.mutations, "Unattended TLS was approved")
+            for answer, expected in (("no\n", False), ("yes\n", True)):
+                code, trust_output = self.terminal(str(trust_path), ("--dry-run", "--auto-approve", *flags),
+                    answers=[("Trust this certificate for this run and continue?", answer)])
+                check((code == 0) == expected and not api.mutations, "TLS trust approval/refusal failed: " + trust_output)
+                check(api.fingerprint.lower().replace(":", "") in trust_output.lower(), "Certificate fingerprint missing")
+                check("fixture-token-secret" not in trust_output, "TLS approval leaked token")
+            check(trust_path.read_text() == unpinned, "Approval changed profile settings")
             preview = self.cli("run", path, "--dry-run", *flags).stdout
             check("+ create" in preview and not api.mutations, "API dry run mutated the container")
             output = self.cli("run", path, *flags).stdout
