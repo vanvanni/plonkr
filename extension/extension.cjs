@@ -1,6 +1,6 @@
 'use strict';
 const vscode = require('vscode');
-const {scan, suggestions, functions, fields} = require('./language.cjs');
+const {scan, suggestions, functions, fields, helpFor} = require('./language.cjs');
 const {format, changedSpan} = require('./format.cjs');
 const {isVariablesFile, variableNames, protectedPath, candidates, readNames, referenceCompletions} = require('./variables.cjs');
 
@@ -85,8 +85,10 @@ function activate(context) {
         if (!range) return;
         const word = document.getText(range);
         const prefix = document.getText().slice(0, document.offsetAt(range.start));
-        if (scan(prefix).blocked) return;
-        const detail = functions[word]?.[1] || (Object.hasOwn(fields, word) || word === 'tasks' || word === 'arguments' ? word + ' block. See the Plonkr profile reference.' : undefined);
+        const state = scan(prefix);
+        if (state.blocked) return;
+        const detail = helpFor(state.context, word) || functions[word]?.[1] ||
+          ((Object.hasOwn(fields, word) && word !== 'proxmoxNetwork') || word === 'tasks' || word === 'arguments' ? word + ' block. See the Plonkr profile reference.' : undefined);
         if (detail) return new vscode.Hover(detail, range);
       }
     }),
