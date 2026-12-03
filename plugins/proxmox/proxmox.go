@@ -8,8 +8,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/vanvanni/plonkr/plugin"
+	"github.com/vanvanni/plonkr/secret"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -17,6 +19,7 @@ var (
 	nodePattern     = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 	storagePattern  = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{0,63}$`)
 	bridgePattern   = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]{0,14}$`)
+	netNamePattern  = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,15}$`)
 	tokenIDPattern  = regexp.MustCompile(`^[a-zA-Z0-9_.-]+@[a-zA-Z0-9_.-]+![a-zA-Z0-9_.-]+$`)
 	templatePattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*:vztmpl/[a-zA-Z0-9][a-zA-Z0-9_.+-]*$`)
 )
@@ -26,13 +29,16 @@ type container struct {
 	VMID, Cores, Memory             int
 	Storage                         string
 	Size                            int
-	Bridge, IP, Gateway             string
+	NetName, Bridge, IP, Gateway    string
+	VLANTag                         *int
 	PublicKeys                      []string
 	KeysHash                        string
+	RootPassword                    secret.Value
 	Unprivileged, Start, Nesting    bool
+	StartOnBoot                     *bool
 	// Observed values used for guarded updates, not user-facing settings.
 	Digest, NetConfig, Features, Description string
-	Running                                  bool
+	Running, OnBoot                          bool
 }
 
 // Plugin registers lxc_create as a managed object, retaining repeat-run and approval semantics.
@@ -54,7 +60,8 @@ func Plugin() plugin.Plugin {
 				{Name: "cores", Required: true}, {Name: "memory", Required: true},
 				{Name: "rootfs", Required: true, Replace: true}, {Name: "network", Required: true},
 				{Name: "public_keys", Required: true, Replace: true}, {Name: "unprivileged", Replace: true},
-				{Name: "start"}, {Name: "nesting"},
+				{Name: "root_password", Sensitive: true},
+				{Name: "start"}, {Name: "start_on_boot"}, {Name: "nesting"},
 			},
 			Decode: decodeContainer, Read: readContainer, Create: createContainer,
 			Update: updateContainer, Delete: deleteContainer, Diff: diffContainer, SSH: resolveSSH,
@@ -73,10 +80,28 @@ func decodeContainer(d *plugin.Decoder) (container, error) {
 	root.Only("storage", "size")
 	c.Storage, c.Size = root.String("storage"), root.Int("size")
 	net := d.Object("network")
-	net.Only("bridge", "ip", "gateway")
+	net.Only("name", "bridge", "ip", "gateway", "tag")
+	c.NetName = net.OptionalString("name", "eth0")
 	c.Bridge, c.IP, c.Gateway = net.String("bridge"), net.String("ip"), net.OptionalString("gateway", "")
+	if net.Has("tag") {
+		tag := net.Int("tag")
+		c.VLANTag = &tag
+	}
+	if d.Has("start_on_boot") {
+		onBoot := d.Bool("start_on_boot", false)
+		c.StartOnBoot = &onBoot
+	}
+	if d.Has("root_password") {
+		c.RootPassword = d.Secret("root_password")
+	}
 	if err := d.Err(); err != nil {
 		return c, err
+	}
+	if d.Has("root_password") {
+		password := c.RootPassword.Reveal()
+		if utf8.RuneCountInString(password) < 5 || strings.ContainsAny(password, "\x00\r\n") {
+			return c, errors.New("root_password must be at least five characters and contain no NUL or line breaks")
+		}
 	}
 	if !nodePattern.MatchString(c.Node) || c.VMID < 100 || c.VMID > 999999999 {
 		return c, errors.New("node must be a Proxmox node name and vmid an integer between 100 and 999999999")
@@ -100,6 +125,12 @@ func decodeContainer(d *plugin.Decoder) (container, error) {
 	}
 	if !bridgePattern.MatchString(c.Bridge) {
 		return c, errors.New("network.bridge must be a valid Linux interface name")
+	}
+	if !validNetName(c.NetName) {
+		return c, errors.New("network.name must be a valid Linux interface name other than lo")
+	}
+	if c.VLANTag != nil && (*c.VLANTag < 0 || *c.VLANTag > 4094) {
+		return c, errors.New("network.tag must be 1–4094, or 0 to remove the tag")
 	}
 	if c.IP == "dhcp" {
 		if c.Gateway != "" {
@@ -138,6 +169,10 @@ func usableIPv4(ip netip.Addr) bool {
 	return ip.Is4() && ip.IsGlobalUnicast() && !ip.IsLinkLocalUnicast() && !ip.IsLoopback()
 }
 
+func validNetName(name string) bool {
+	return netNamePattern.MatchString(name) && name != "." && name != ".." && name != "lo"
+}
+
 func diffContainer(have, want container) []plugin.Change {
 	changes := []plugin.Change{}
 	add := func(attr string, from, to any) {
@@ -151,10 +186,13 @@ func diffContainer(have, want container) []plugin.Change {
 	add("cores", have.Cores, want.Cores)
 	add("memory", have.Memory, want.Memory)
 	add("rootfs", fmt.Sprintf("%s:%d", have.Storage, have.Size), fmt.Sprintf("%s:%d", want.Storage, want.Size))
-	add("network", have.Bridge+" "+have.IP+" "+have.Gateway, want.Bridge+" "+want.IP+" "+want.Gateway)
+	add("network", have.NetConfig, networkConfig(want, have.NetConfig))
 	add("public_keys", have.KeysHash, want.KeysHash)
 	add("unprivileged", have.Unprivileged, want.Unprivileged)
 	add("nesting", have.Nesting, want.Nesting)
+	if want.StartOnBoot != nil {
+		add("start_on_boot", have.OnBoot, *want.StartOnBoot)
+	}
 	if want.Start && !have.Running {
 		add("start", false, true)
 	}

@@ -1,7 +1,9 @@
 import { readdir, readFile, writeFile, stat, mkdir, cp } from 'node:fs/promises';
 import { resolve, dirname, relative, sep } from 'node:path';
+import { aiFiles } from './ai-docs.mjs';
 const root = resolve(import.meta.dirname, '..');
 const source = resolve(root, 'docs');
+const ai = await aiFiles(root);
 function privateInput(name) {
   name = name.toLowerCase();
   return name === '.plonkr' || name.startsWith('.plonkr.') ||
@@ -30,8 +32,10 @@ for (const [file,body] of html) {
     const [pathname,fragment] = url.split('#');
     let target = pathname ? resolve(pathname.startsWith('/')?source:dirname(file),'.'+(pathname.startsWith('/')?'':sep)+pathname) : file;
     if (relative(source,target).startsWith('..')) throw new Error(`Link escapes site: ${url}`);
-    if ((await stat(target)).isDirectory()) target=resolve(target,'index.html');
-    await stat(target);
+    if (!ai.has(relative(source, target).split(sep).join('/'))) {
+      if ((await stat(target)).isDirectory()) target=resolve(target,'index.html');
+      await stat(target);
+    }
     if (fragment && html.has(target) && !html.get(target).includes(`id="${fragment}"`)) throw new Error(`Missing anchor ${url} in ${file}`);
     links++;
   }
@@ -92,6 +96,11 @@ if (!process.argv.includes('--check')) {
     await mkdir(dirname(target),{recursive:true});
     if (html.has(file)) await writeFile(target, highlightPage(html.get(file)));
     else await cp(file,target);
+  }
+  for (const [path, body] of ai) {
+    const target = resolve(output, path);
+    await mkdir(dirname(target), {recursive: true});
+    await writeFile(target, body);
   }
 }
 console.log(`Validated ${html.size} HTML pages and ${links} local links/assets${process.argv.includes('--check')?'':'; built dist/'}.`);

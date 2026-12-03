@@ -133,6 +133,9 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 			"net0":         r.Form.Get("net0") + ",hwaddr=AA:BB:CC:DD:EE:FF,firewall=1",
 			"unprivileged": 1, "digest": "initial", "features": r.Form.Get("features"),
 		}
+		if r.Form.Has("onboot") {
+			f.config["onboot"], _ = strconv.Atoi(r.Form.Get("onboot"))
+		}
 		data = "UPID:pve1:123:create:120:user:"
 	case path == "/nodes/pve1/lxc/120/config" && r.Method == "GET":
 		data = f.config
@@ -149,7 +152,7 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			var value any = values[0]
-			if key == "memory" || key == "cores" {
+			if key == "memory" || key == "cores" || key == "onboot" {
 				value, _ = strconv.Atoi(values[0])
 			}
 			f.config[key] = value
@@ -219,7 +222,8 @@ func TestLifecycleAndDiscovery(t *testing.T) {
 		t.Fatal(f.mutations)
 	}
 	form := f.forms[0]
-	if form.Get("rootfs") != "local-lvm:16" || form.Get("ssh-public-keys") != publicKey || form.Has("force") || form.Has("password") {
+	if form.Get("rootfs") != "local-lvm:16" || form.Get("ssh-public-keys") != publicKey ||
+		form.Has("force") || form.Has("password") || form.Has("onboot") {
 		t.Fatal(form)
 	}
 	if err := execute(t, s, want, false, false, nil); err != nil {
@@ -273,6 +277,103 @@ func TestLifecycleAndDiscovery(t *testing.T) {
 	if err := execute(t, s, changed, true, false, nil); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestNetworkPasswordAndBootOptions(t *testing.T) {
+	f, c := fixture(t)
+	s := session(t, f, c)
+	const password = "test+pass&word"
+	source := strings.Replace(definition, `ip = "dhcp"`, `ip = "dhcp", name = "lan0", tag = 42`, 1)
+	want := decode(t, source+"start = false\nstart_on_boot = true\nroot_password = "+strconv.Quote(password)+"\n")
+	if err := execute(t, s, want, false, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if f.running || len(f.forms) != 1 {
+		t.Fatal("start = false should leave the new container stopped", f.mutations)
+	}
+	form := f.forms[0]
+	if form.Get("onboot") != "1" || form.Get("password") != password ||
+		form.Get("net0") != "bridge=vmbr0,ip=dhcp,name=lan0,tag=42" {
+		t.Fatal("create did not send the requested boot, password and network options")
+	}
+	if strings.Contains(form.Get("description"), password) {
+		t.Fatal("password was stored in the container description")
+	}
+	want.RootPassword = secret.New("changed-test-password")
+	if err := execute(t, s, want, false, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.forms) != 1 || s.Reason() != "no changes" {
+		t.Fatal("password change should not update or replace an existing container")
+	}
+
+	f.mu.Lock()
+	f.interfaces = []any{
+		map[string]any{"name": "eth0", "inet": "10.0.0.5/24"},
+		map[string]any{"name": "lan0", "inet": "192.168.42.10/24"},
+	}
+	f.mu.Unlock()
+	// Omitting an existing tag or boot setting preserves it, even on update.
+	want.Start, want.StartOnBoot, want.VLANTag = true, nil, nil
+	want.Hostname = "web-updated"
+	if err := execute(t, s, want, false, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.forms) != 3 || !f.running || f.forms[1].Has("net0") || f.forms[1].Has("onboot") {
+		t.Fatal("expected hostname update and start without touching net0 or boot", f.mutations)
+	}
+	ssh, err := s.ResolveSSH(t.Context(), "lxc_create", want)
+	if err != nil || ssh.Host != "192.168.42.10" {
+		t.Fatalf("custom DHCP device not used: %+v %v", ssh, err)
+	}
+
+	changed := decode(t, strings.Replace(definition, `ip = "dhcp"`, `ip = "dhcp", name = "lan1", tag = 0`, 1)+
+		"start = false\nstart_on_boot = false\n")
+	if _, err := s.ResolveSSH(t.Context(), "lxc_create", changed); err == nil || !strings.Contains(err.Error(), "network differs") {
+		t.Fatal("SSH accepted unreconciled network changes", err)
+	}
+	if err := execute(t, s, changed, false, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.forms) != 4 || !f.running {
+		t.Fatal("disabling boot startup must not stop a running container", f.mutations)
+	}
+	update := f.forms[3]
+	net := parseOptions(update.Get("net0"))
+	if net["name"] != "lan1" || net["tag"] != "" || net["firewall"] != "1" ||
+		net["hwaddr"] != "AA:BB:CC:DD:EE:FF" || update.Get("onboot") != "0" ||
+		update.Get("digest") != "updated" || update.Has("password") {
+		t.Fatal("update did not clear the tag and boot flag while preserving other network options")
+	}
+	if err := execute(t, s, changed, false, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.forms) != 4 || s.Reason() != "no changes" {
+		t.Fatal("updated container did not converge")
+	}
+}
+
+func TestPasswordBearingTaskOutput(t *testing.T) {
+	const password = "test+pass&word"
+	want := decode(t, definition+"root_password = "+strconv.Quote(password)+"\nstart = false\n")
+	t.Run("failure", func(t *testing.T) {
+		f, c := fixture(t)
+		f.failure = "fixture error containing " + password
+		var out bytes.Buffer
+		err := createContainer(t.Context(), plugin.Run[*client]{Client: c, Out: &out}, want)
+		if err == nil || strings.Contains(err.Error()+out.String(), password) || !strings.Contains(err.Error(), "task log") {
+			t.Fatal("password-bearing failure did not produce a safe diagnostic")
+		}
+	})
+	t.Run("warning", func(t *testing.T) {
+		f, c := fixture(t)
+		f.failure = "WARNINGS: 1"
+		var out bytes.Buffer
+		err := createContainer(t.Context(), plugin.Run[*client]{Client: c, Out: &out}, want)
+		if err != nil || !strings.Contains(out.String(), "WARNINGS: 1") || strings.Contains(out.String(), "fixture warning details") {
+			t.Fatal("password-bearing warning did not produce a safe diagnostic")
+		}
+	})
 }
 
 func TestReplacementAndIdentity(t *testing.T) {
@@ -398,6 +499,17 @@ func TestValidation(t *testing.T) {
 		{`ip = "dhcp"`, `ip = "127.0.0.1/8"`},
 		{`ip = "dhcp"`, `ip = "192.168.1.2"`},
 		{`ip = "dhcp"`, `ip = "dhcp", typo = true`},
+		{`ip = "dhcp"`, `ip = "dhcp", name = "lan0,tag=5"`},
+		{`ip = "dhcp"`, `ip = "dhcp", name = "1234567890123456"`},
+		{`ip = "dhcp"`, `ip = "dhcp", name = "lo"`},
+		{`ip = "dhcp"`, `ip = "dhcp", tag = -1`},
+		{`ip = "dhcp"`, `ip = "dhcp", tag = 4095`},
+		{`ip = "dhcp"`, `ip = "dhcp", tag = 1.5`},
+		{`ip = "dhcp"`, `ip = "dhcp", tag = "42"`},
+		{"vmid = 120", "vmid = 120\nstart_on_boot = 1"},
+		{"vmid = 120", "vmid = 120\nroot_password = 12345"},
+		{"vmid = 120", "vmid = 120\nroot_password = \"abc\""},
+		{"vmid = 120", "vmid = 120\nroot_password = \"hello\\nworld\""},
 		{`size = 16`, `size = 16, typo = true`},
 		{publicKey, `invalid-key`},
 		{`node = "pve1"`, `node = "../pve1"`},

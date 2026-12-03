@@ -1,0 +1,16 @@
+---
+- name: Install nginx on an existing Debian or Ubuntu host
+  hosts: web
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+    - name: Enable and start nginx
+      ansible.builtin.service:
+        name: nginx
+        enabled: true
+        state: started
