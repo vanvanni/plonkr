@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/vanvanni/plonkr/plugin"
@@ -22,12 +23,13 @@ import (
 )
 
 type client struct {
-	endpoint string
-	tokenID  string
-	token    secret.Value
-	http     *http.Client
-	timeout  time.Duration
-	poll     time.Duration
+	endpoint  string
+	tokenID   string
+	token     secret.Value
+	http      *http.Client
+	timeout   time.Duration
+	poll      time.Duration
+	requestMu sync.Mutex
 }
 
 var taskWarnings = regexp.MustCompile(`^WARNINGS: [0-9]+$`)
@@ -85,8 +87,12 @@ func configure(d *plugin.Decoder) (*client, error) {
 	}, nil
 }
 
-// request never retries mutations: a lost response may have already created a task.
+// request never retries a sent mutation: a lost response may have created a task.
+// A certificate-verification failure occurs before HTTP bytes are sent and may
+// be retried after explicit approval of that exact certificate.
 func (c *client) request(ctx context.Context, method, path string, form url.Values, result any) error {
+	c.requestMu.Lock()
+	defer c.requestMu.Unlock()
 	var body io.Reader
 	if form != nil {
 		body = strings.NewReader(form.Encode())
@@ -100,6 +106,35 @@ func (c *client) request(ctx context.Context, method, path string, form url.Valu
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	resp, err := c.http.Do(req)
+	var certificateError *tls.CertificateVerificationError
+	if errors.As(err, &certificateError) && len(certificateError.UnverifiedCertificates) > 0 {
+		transport, ok := c.http.Transport.(*http.Transport)
+		// An explicit pin is authoritative, even if a transport wraps the error.
+		if ok && transport.TLSClientConfig != nil && !transport.TLSClientConfig.InsecureSkipVerify {
+			sum := sha256.Sum256(certificateError.UnverifiedCertificates[0].Raw)
+			if approvalErr := plugin.ApproveTLS(ctx, c.endpoint, hex.EncodeToString(sum[:])); approvalErr != nil {
+				return fmt.Errorf("Proxmox HTTPS certificate: %w", approvalErr)
+			}
+			pinned := transport.Clone()
+			pinned.TLSClientConfig.InsecureSkipVerify = true
+			pinned.TLSClientConfig.VerifyConnection = func(cs tls.ConnectionState) error {
+				if len(cs.PeerCertificates) == 0 || sha256.Sum256(cs.PeerCertificates[0].Raw) != sum {
+					return errors.New("Proxmox TLS certificate changed after approval")
+				}
+				return nil
+			}
+			transport.CloseIdleConnections()
+			c.http.Transport = pinned
+			// The failed handshake closed the request body without sending it.
+			if req.GetBody != nil {
+				req.Body, err = req.GetBody()
+				if err != nil {
+					return fmt.Errorf("prepare Proxmox request after certificate approval: %w", err)
+				}
+			}
+			resp, err = c.http.Do(req)
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("Proxmox %s request failed: %w", method, err)
 	}
