@@ -14,7 +14,7 @@ const fields = {
   unit: {source: '""', vars: '{}'},
   task: {order: '10', bypass: 'false', setup: '[]', script: '[]'},
   lock: {exists: '[]', eval: '[]'},
-  ssh_connect: {host: '""', source: '""', user: '""', timeout: '"3m"'},
+  ssh_connect: {host: '""', source: '""', user: '""', identity_file: '""', timeout: '"3m"'},
   include: {arguments: '{}'}, snippet: {commands: '[]'},
   argument: {type: 'string', prompt: '""', default: '""'},
   validation: {pattern: '""', message: '""', choices: '[]', min: '0', max: '100', min_length: '1', max_length: '64'},
@@ -28,6 +28,9 @@ const fields = {
   proxmoxNetwork: {name: '"eth0"', bridge: '"vmbr0"', ip: '"dhcp"', gateway: '"192.168.1.1"', tag: '42'}
 };
 const fieldHelp = {
+  ssh_connect: {
+    identity_file: 'CLI 2026.12.0-beta.11+: controller SSH private-key path, including plonk.* references. Relative to the setup root; ~/ uses your home directory. Passed to OpenSSH with IdentitiesOnly=yes for connection and later tasks. Load passphrase-protected keys into ssh-agent first.'
+  },
   plugin: {
     insecure: 'CLI 2026.12.0-beta.10+: disable Proxmox HTTPS certificate and hostname verification without a prompt. Defaults to false; cannot be combined with tls_fingerprint.'
   },

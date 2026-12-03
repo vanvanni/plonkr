@@ -83,6 +83,22 @@ loopback/link-local/IPv6 addresses, and refuses ambiguous multiple IPv4 addresse
 Discovery and SSH login share `ssh_connect.timeout` (default 3m). The API token
 does not grant SSH access to the guest.
 
+2026.12.0-beta.11 also accepts the private-key path directly in the existing
+connection block:
+
+```hcl
+ssh_connect {
+  source        = "proxmox.web"
+  user          = "root"
+  identity_file = "${plonk.ssh_dir}/id_ed25519"
+  timeout       = "3m"
+}
+```
+
+This uses the same private `.plonkr` `ssh_dir` as the public-key example above.
+Use the matching private key, without `.pub` and without `read_file()`. Load
+passphrase-protected keys into `ssh-agent` before running Plonkr.
+
 With 2026.12.0-beta.5 or newer, you can name the guest interface and configure a
 VLAN, an initial root password and both startup settings independently:
 

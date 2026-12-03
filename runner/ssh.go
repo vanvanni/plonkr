@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -26,6 +27,7 @@ type SSH struct {
 	hostKeyOptions []string
 	Variables      []Variable
 	Host           string
+	IdentityFile   string // Controller path; OpenSSH reads the key without copying it to the target.
 	TTY            bool
 	Stdin          io.Reader
 	ConnectTimeout time.Duration // Bounds connection establishment for readiness probes.
@@ -54,6 +56,15 @@ func (s SSH) ExecuteInput(ctx context.Context, command string, input io.Reader, 
 func (s SSH) execute(ctx context.Context, command string, input io.Reader, stdout, stderr io.Writer) error {
 	if err := ValidateHost(s.Host); err != nil {
 		return err
+	}
+	if s.IdentityFile != "" {
+		info, err := os.Stat(s.IdentityFile)
+		if err != nil {
+			return fmt.Errorf("SSH identity_file: %w", err)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("SSH identity_file must be a regular file")
+		}
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -96,6 +107,9 @@ func (s SSH) execute(ctx context.Context, command string, input io.Reader, stdou
 	if s.ConnectTimeout > 0 {
 		seconds := max(1, int(s.ConnectTimeout/time.Second))
 		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", seconds))
+	}
+	if s.IdentityFile != "" {
+		args = append(args, "-i", s.IdentityFile, "-o", "IdentitiesOnly=yes")
 	}
 	args = append(args, s.hostKeyOptions...)
 	// SSH concatenates remote argv into a single shell command; quote the entire

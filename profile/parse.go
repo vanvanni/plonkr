@@ -291,7 +291,7 @@ func (l *profileLoader) compileTask(block *hcl.Block, plan *Plan, limit int) (Ta
 			task.Lock, err = decodeLock(child)
 		case "ssh_connect":
 			var step Step
-			step, err = decodeSSHConnect(child)
+			step, err = decodeSSHConnect(child, l.base)
 			task.Steps = append(task.Steps, step)
 		}
 		if err != nil {

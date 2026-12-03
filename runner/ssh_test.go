@@ -258,6 +258,20 @@ func TestSSHExecuteAndExecuteInput(t *testing.T) {
 }
 
 func TestSSHErrorsAndCancellation(t *testing.T) {
+	t.Run("missing or nonregular identity never invokes SSH", func(t *testing.T) {
+		dir := installFakeSSH(t, "capture")
+		capture := filepath.Join(dir, "capture.json")
+		t.Setenv("PLONK_TEST_CAPTURE_FILE", capture)
+		for _, path := range []string{filepath.Join(dir, "missing-key"), dir} {
+			err := (SSH{Host: "alias", IdentityFile: path}).Execute(t.Context(), "true", io.Discard, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), "identity_file") {
+				t.Fatalf("identity %q: %v", path, err)
+			}
+		}
+		if _, err := os.Stat(capture); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("SSH invoked for invalid identity: %v", err)
+		}
+	})
 	t.Run("invalid host", func(t *testing.T) {
 		err := (SSH{Host: "-bad"}).Execute(t.Context(), "true", &bytes.Buffer{}, &bytes.Buffer{})
 		if err == nil {
@@ -305,6 +319,35 @@ func TestSSHInputDisablesConfiguredPTY(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(out.String()), "requesttty false") {
 		t.Fatalf("expected requesttty false in effective config, got:\n%s", out.String())
+	}
+}
+
+func TestSSHIdentityEffectiveConfiguration(t *testing.T) {
+	realSSH, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Skip("OpenSSH client not installed")
+	}
+	dir := installFakeSSH(t, "ssh-G")
+	cfg := filepath.Join(dir, "config")
+	key := filepath.Join(dir, "identity with spaces")
+	for path, content := range map[string]string{
+		cfg: "Host alias\n  IdentitiesOnly no\n", key: "fixture key bytes",
+	} {
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PLONK_TEST_REAL_SSH", realSSH)
+	t.Setenv("PLONK_TEST_SSH_CONFIG", cfg)
+	var out, diagnostic bytes.Buffer
+	s := SSH{Host: "alias", IdentityFile: key, HostKeys: &HostKeys{}}
+	if err := s.Execute(t.Context(), "true", &out, &diagnostic); err != nil {
+		t.Fatalf("ssh -G: %v: %s", err, diagnostic.String())
+	}
+	config := strings.ReplaceAll(out.String(), `\`, "/")
+	if !strings.Contains(config, "identitiesonly yes") ||
+		!strings.Contains(config, "identityfile "+filepath.ToSlash(key)) {
+		t.Fatalf("identity missing in effective config: %s", config)
 	}
 }
 

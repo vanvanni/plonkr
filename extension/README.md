@@ -1,8 +1,10 @@
 # Plonkr for Visual Studio Code
 
-Development preview, version 0.1.6. Open-source under GPL-3.0-only, matching
+Development preview, version 0.1.7. Open-source under GPL-3.0-only, matching
 Plonkr. This folder is self-contained so it can move into its own repository
 later. It is not published to the Marketplace.
+
+Version 0.1.7 adds completion and hover help for `ssh_connect.identity_file` (CLI 2026.12.0-beta.11+).
 
 Version 0.1.6 adds completion and hover help for the Proxmox `insecure` setting
 (CLI 2026.12.0-beta.10+), defaulting to false.
@@ -23,7 +25,7 @@ Go 1.27.4 and may download that toolchain), then run from this folder:
 npm ci
 npm test
 npm run package
-code --install-extension plonkr-0.1.6.vsix
+code --install-extension plonkr-0.1.7.vsix
 ```
 
 Or choose **Extensions: Install from VSIX…** in VS Code and select that file.
