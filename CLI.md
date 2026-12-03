@@ -1,4 +1,4 @@
-# Plonkr CLI (`plonk`) — v2026.12.0-beta.5
+# Plonkr CLI (`plonk`) — v2026.12.0-beta.6
 
 This guide covers the `plonk` command in detail: commands and options, profile
 syntax beyond the basics, execution behavior and edge cases. The
@@ -367,6 +367,8 @@ Declare `proxmox "LABEL" { action = "lxc_create", ... }` and call
 
 The `network.name`, `network.tag`, `root_password` and `start_on_boot` options
 are available since 2026.12.0-beta.5.
+VS Code extension 0.1.4 provides completion and hover help for these options,
+including the fields inside the `network` object.
 
 Creation waits for the extraction task. When `start` is enabled, it then starts
 the container and waits for the start task. A terminal `WARNINGS: N` task result

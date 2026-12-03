@@ -16,6 +16,20 @@ async function run() {
   assert.ok(symbols.some(symbol => symbol.name === 'task Inspect'));
   const hover = await vscode.commands.executeCommand('vscode.executeHoverProvider', doc.uri, new vscode.Position(0, 2));
   assert.ok(hover.length);
+  const lxc = await vscode.workspace.openTextDocument({
+    language: 'plonkr',
+    content: 'proxmox "web" {\n  \n  network = {\n    \n    tag = 42\n  }\n}\n'
+  });
+  const lxcItems = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', lxc.uri, new vscode.Position(1, 2));
+  assert.ok(lxcItems.items.some(item => item.label === 'start_on_boot'));
+  const passwordHint = lxcItems.items.find(item => item.label === 'root_password');
+  assert.match(passwordHint?.insertText.value, /plonk\.proxmox\.root_password/);
+  const netItems = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', lxc.uri, new vscode.Position(3, 4));
+  assert.ok(netItems.items.some(item => item.label === 'name'));
+  assert.ok(netItems.items.some(item => item.label === 'tag'));
+  const tagHover = await vscode.commands.executeCommand('vscode.executeHoverProvider', lxc.uri, new vscode.Position(4, 5));
+  assert.ok(tagHover.some(hint => hint.contents.some(content =>
+    (typeof content === 'string' ? content : content.value)?.includes('VLAN tag'))));
   const input = 'name="Machine"\ntasks {\ntask "Inspect" {\nscript=["id"]\n}\n}\n';
   const formattingDoc = await vscode.workspace.openTextDocument(vscode.Uri.parse('untitled:formatter-smoke.pnk'));
   assert.equal(formattingDoc.languageId, 'plonkr', '.pnk must automatically select Plonkr');

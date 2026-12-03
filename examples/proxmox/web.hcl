@@ -22,6 +22,10 @@ proxmox "web" {
   memory = 2048 # MiB
   nesting = true # Ubuntu 26.04/systemd 259 warns without this feature.
 
+  # Optional since 2026.12.0-beta.5:
+  # root_password = plonk.proxmox.root_password # Set privately in .plonkr.
+  # start_on_boot = true # Independent of start (true by default).
+
   rootfs = {
     storage = "local-lvm"
     size    = 16 # GiB
@@ -30,6 +34,9 @@ proxmox "web" {
   network = {
     bridge = "vmbr0"
     ip     = "dhcp"
+    # Optional since 2026.12.0-beta.5:
+    # name = "lan0" # Defaults to eth0.
+    # tag  = 42     # Use 0 to clear a tag, or omit to leave it unmanaged.
     # For static networking, replace ip with e.g. "192.168.1.120/24"
     # and add gateway = "192.168.1.1". The connection task stays the same.
   }
