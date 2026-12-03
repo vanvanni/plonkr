@@ -227,7 +227,14 @@ func (p *Plan) CheckVariables(flags, bypass map[string]bool, tty bool) error {
 func sensitivePluginAttributes(b *hclsyntax.Block) []string {
 	var names []string
 	for n, a := range b.Body.Attributes {
-		if len(plonkNames(a.Expr)) > 0 {
+		sensitive := len(plonkNames(a.Expr)) > 0
+		hclsyntax.VisitAll(a.Expr, func(node hclsyntax.Node) hcl.Diagnostics {
+			if call, ok := node.(*hclsyntax.FunctionCallExpr); ok && call.Name == "read_file" {
+				sensitive = true
+			}
+			return nil
+		})
+		if sensitive {
 			names = append(names, n)
 		}
 	}

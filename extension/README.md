@@ -1,10 +1,12 @@
 # Plonkr for Visual Studio Code
 
-Development preview, version 0.1.4. Open-source under GPL-3.0-only, matching
+Development preview, version 0.1.5. Open-source under GPL-3.0-only, matching
 Plonkr. This folder is self-contained so it can move into its own repository
 later. It is not published to the Marketplace.
 
-Version 0.1.4 adds completion and hover help inside Proxmox LXC definitions for
+Version 0.1.5 adds completion and hover help for `read_file(path)` in plugin
+settings and definitions (CLI 2026.12.0-beta.7 or later). Editor hints do not read
+the referenced file. Version 0.1.4 added help inside Proxmox LXC definitions for
 `start`, `start_on_boot`, `root_password`, and the fields inside `network`.
 The password completion uses a private `.plonkr` reference and does not reveal
 credentials. The new CLI options require Plonkr 2026.12.0-beta.5 or later.
@@ -18,7 +20,7 @@ Go 1.27.4 and may download that toolchain), then run from this folder:
 npm ci
 npm test
 npm run package
-code --install-extension plonkr-0.1.4.vsix
+code --install-extension plonkr-0.1.5.vsix
 ```
 
 Or choose **Extensions: Install from VSIX…** in VS Code and select that file.

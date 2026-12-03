@@ -1,4 +1,4 @@
-# Plonkr CLI (`plonk`) — v2026.12.0-beta.6
+# Plonkr CLI (`plonk`) — v2026.12.0-beta.7
 
 This guide covers the `plonk` command in detail: commands and options, profile
 syntax beyond the basics, execution behavior and edge cases. The
@@ -292,6 +292,31 @@ Arguments may supply non-static attributes. Inline sensitive string attributes
 are hidden in plans, diffs, errors and journals. Uncalled definitions are checked
 structurally but not decoded. The beta.6 variables file integration accepts
 `plonk.NAME` in plugin settings/definitions and unit vars; see below.
+
+**Added in 2026.12.0-beta.7:** plugin settings and non-static definition attributes also
+accept `read_file(path)` to read a local controller file:
+
+```hcl
+# .plonkr (private, ignored by Git)
+ssh_dir = "/home/alice/.ssh" # Windows: "C:/Users/alice/.ssh"
+```
+
+```hcl
+# Inside a proxmox definition
+public_keys = [read_file("${plonk.ssh_dir}/id_rsa.pub")]
+```
+
+`ssh_dir` is a user-defined variable. HCL joins strings with interpolation;
+`+` performs numeric addition. Relative file paths resolve from the setup root,
+including in included profiles, and cannot escape it. Absolute paths are allowed;
+`~` and environment variables are not expanded. Files use the existing credential
+checks: regular UTF-8 text without NUL, at most 64 KiB, NFC-normalized, and safe
+ownership/permissions (on Unix, owned by the current user or root and not writable
+by group/others). Syncthing metadata paths are refused. Contents, including trailing
+newlines, are preserved and registered for redaction. Reads happen during active
+plugin binding, including validation and dry runs; unused definitions and bypassed
+or disabled tasks do not read their files. This function is not available in
+`.plonkr` itself, account fields, unit vars or commands; `.plonkr` retains `file()`.
 
 Object actions read by identity, create absent objects, accept matching objects,
 update mutable differences, or replace when an immutable attribute changes.

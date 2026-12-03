@@ -184,7 +184,8 @@ class Suite:
         source = source.replace("local:vztmpl/ubuntu-26.04-standard_REPLACE_amd64.tar.zst",
                                 "local:vztmpl/ubuntu-fixture.tar.zst")
         source = re.sub(r'public_keys = \[.*\]',
-                        "public_keys = [" + quote(self.control.with_suffix(".pub").read_text().strip()) + "]", source)
+                        'public_keys = [read_file("${plonk.ssh_dir}/'
+                        + self.control.with_suffix(".pub").name + '")]', source)
         source = source.replace('script = ["hostname", "id"]',
                                 'script = ["echo PROXMOX_SSH_READY; id"]')
         variables = self.scratch / "proxmox.plonkr"
@@ -192,7 +193,8 @@ class Suite:
         # provider, retaining the existing flat example's compatibility.
         source = source.replace('plonk.proxmox_token', 'plonk.proxmox.secret')
         variables.write_text('proxmox { secret = plonk.proxmox_token }\n'
-                             'proxmox_token = "fixture-token-secret"\n')
+                             'proxmox_token = "fixture-token-secret"\n'
+                             'ssh_dir = ' + quote(str(self.control.parent)) + '\n')
         variables.chmod(0o600)
         with ProxmoxAPI(self.scratch / "proxmox-api") as api:
             source = source.replace('endpoint     = "https://pve.lan:8006"',

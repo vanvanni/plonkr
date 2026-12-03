@@ -29,7 +29,7 @@
 
 Plonkr automates the setup work that comes after creating a machine. Describe users, groups, repositories and ordered tasks in a profile, then run it against a host you can already reach over SSH. The command is **plonk**.
 
-**Beta — no stable release yet.** The current candidate is **2026.12.0-beta.6**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
+**Beta — no stable release yet.** The current candidate is **2026.12.0-beta.7**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
 
 ## What you can do
 
@@ -153,6 +153,10 @@ The development [VS Code extension](extension/README.md) provides highlighting,
 completion, snippets, hover help, outlines and bundled HCL formatting, with a locally installable VSIX.
 Extension 0.1.3 adds `.plonkr` highlighting and variable-name completion across
 files, including grouped names and unsaved edits; credential values stay hidden.
+Extension 0.1.5 adds a `read_file(path)` function hint. CLI beta.7 can read local
+controller text in plugin settings and definitions, for example
+`public_keys = [read_file("${plonk.ssh_dir}/id_rsa.pub")]`, with `ssh_dir` defined
+in your private `.plonkr`. See [file-read rules](CLI.md#plugins-framework).
 Extension 0.1.4 adds completion and hover help for Proxmox LXC networking,
 initial root passwords and startup settings.
 
