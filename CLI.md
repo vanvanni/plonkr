@@ -1,4 +1,4 @@
-# Plonkr CLI (`plonk`) — v2026.12.0-beta.4
+# Plonkr CLI (`plonk`) — v2026.12.0-beta.5
 
 This guide covers the `plonk` command in detail: commands and options, profile
 syntax beyond the basics, execution behavior and edge cases. The
@@ -356,19 +356,26 @@ Declare `proxmox "LABEL" { action = "lxc_create", ... }` and call
 | `hostname` | definition label | Guest hostname. Must contain valid DNS labels. |
 | `cores`, `memory` | required | Positive CPU count and RAM in MiB (minimum 16 MiB). |
 | `rootfs` | required | `{ storage = "local-lvm", size = 16 }`; size is whole GiB. Storage or size changes force replacement in this first implementation. |
-| `network` | required | `{ bridge = "vmbr0", ip = "dhcp" }`, or a static IPv4 CIDR with optional `gateway`. Manages `net0`/`eth0`; preserves other net0 settings and additional interfaces. Unknown members fail. No IPv6 discovery yet. |
+| `network` | required | `{ bridge = "vmbr0", ip = "dhcp" }`, or a static IPv4 CIDR with optional `gateway`. Manages `net0` with optional guest interface `name` (default `"eth0"`) and VLAN `tag` (1–4094). Omit `tag` to leave it unmanaged or set `tag = 0` to clear it. Preserves other net0 settings and additional interfaces. No IPv6 discovery yet. |
 | `public_keys` | required | One or more full OpenSSH public keys, without authorized-key options. Installed for root at creation. Key comments/order do not cause changes; changing the keys forces replacement. Private keys remain with your local OpenSSH client/agent. |
+| `root_password` | optional, sensitive | Initial guest root password. Use a private `.plonkr` reference such as `plonk.proxmox.root_password`. Only sent on creation, including approved replacement. Does not rotate existing passwords, enable SSH password login, or replace `public_keys`. |
 | `unprivileged` | `true` | Privilege mode; changing it forces replacement. |
 | `nesting` | `false` | Container nesting feature. A change may require a manual restart. |
 | `start` | `true` | Ensure the container is running after creation/reconciliation. `false` leaves its runtime state alone; it does not stop a running container. |
+| `start_on_boot` | optional | Whether Proxmox starts the container when the node boots. Omit to use the Proxmox default (off for a new container) and leave existing settings unchanged. Independent of `start`. |
 | `ensure` | `"present"` | Set `"absent"` for explicit deletion, with the full definition retained. |
 
-Creation waits for the extraction task, then starts the container and waits for
-the start task. A terminal `WARNINGS: N` task result is successful: its warning
-count and available warning details are printed before continuing. Other errors
-still fail. The Ubuntu 26.04/systemd 259 template warns that nesting may be needed;
-the shipped example explicitly enables `nesting = true`.
-CPU, RAM, hostname, networking and nesting are updated with a
+The `network.name`, `network.tag`, `root_password` and `start_on_boot` options
+are available since 2026.12.0-beta.5.
+
+Creation waits for the extraction task. When `start` is enabled, it then starts
+the container and waits for the start task. A terminal `WARNINGS: N` task result
+is successful. Plonkr prints the count and available warning details, except
+that a creation task receiving a password reports only the warning count and
+leaves details in Proxmox. Other errors still fail.
+The Ubuntu 26.04/systemd 259 template warns that nesting may be needed. The
+shipped example explicitly enables `nesting = true`.
+CPU, RAM, hostname, networking, nesting and boot startup are updated with a
 configuration digest guard. If Proxmox queues a change pending restart, Plonkr
 fails with an explanation rather than automatically restarting or reporting success.
 Delete/replacement requires the usual default-no approval or `--auto-approve`;
@@ -386,7 +393,8 @@ Connect in a later dedicated task with `ssh_connect { source = "proxmox.LABEL" }
 The provider defaults its discovered login to root; `ssh_connect.user` can
 override it. A static IP has its prefix removed for SSH. DHCP discovery polls
 the running container's `/interfaces` endpoint, supports legacy `inet` and newer
-`ip-addresses`, selects only usable IPv4 on `eth0`, and refuses multiple candidates.
+`ip-addresses`, selects only usable IPv4 on the configured `network.name`, and
+refuses multiple candidates.
 It requires no guest agent or hypervisor SSH. Discovery is read-only and shares
 the connection timeout with authenticated SSH; it never creates/starts a container.
 The controller still needs a route to the guest, a matching SSH private key,
