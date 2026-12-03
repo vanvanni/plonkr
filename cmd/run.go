@@ -232,7 +232,9 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 
 		ssh := runner.SSH{Host: host, TTY: tty}
 		hostKeys := &runner.HostKeys{Approve: func(ctx context.Context, host, fingerprint string) error {
-			return approveHostKey(ctx, host, fingerprint, stdin, stderr, interactiveInput)
+			return ui.Suspend(ctx, func() error {
+				return approveHostKey(ctx, host, fingerprint, stdin, stderr, interactiveInput)
+			})
 		}}
 		defer hostKeys.Close()
 		if interactiveInput {
@@ -243,15 +245,15 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 		}
 		executor := provision.Executor{SSH: ssh, Plan: plan, Keys: keys, DryRun: dryRun,
 			ApprovePlugin: func(ctx context.Context, a plugin.Approval) error {
-				return approvePlugin(ctx, a, stdin, stderr, autoApprove)
+				return ui.Suspend(ctx, func() error {
+					return approvePlugin(ctx, a, stdin, stderr, autoApprove)
+				})
 			},
 			ApproveKeyReplacement: func(ctx context.Context, repo profile.Repository) error {
-				return approveKeyReplacement(ctx, repo, stdin, stderr, autoApprove)
+				return ui.Suspend(ctx, func() error {
+					return approveKeyReplacement(ctx, repo, stdin, stderr, autoApprove)
+				})
 			},
-		}
-		// Keep replacement warnings and prompts visible outside an alternate screen.
-		if len(keys) > 0 || len(plan.PluginSessions) > 0 || plan.HasSSHConnect() {
-			noTUI = true
 		}
 		opts := runner.Options{
 			PluginPreview: executor.Preview,
@@ -265,7 +267,9 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 
 		work := func(parent context.Context, emit func(runner.Event)) error {
 			parent = plugin.WithTLSApproval(parent, func(ctx context.Context, endpoint, fingerprint string) error {
-				return approveTLSCertificate(ctx, endpoint, fingerprint, stdin, stderr, interactiveInput)
+				return ui.Suspend(ctx, func() error {
+					return approveTLSCertificate(ctx, endpoint, fingerprint, stdin, stderr, interactiveInput)
+				})
 			})
 			workCtx, cancel := context.WithCancel(parent)
 			defer cancel()

@@ -226,6 +226,26 @@ class Suite:
                   "DHCP discovery did not reach actual authenticated SSH")
             check(api.discovery_calls >= 2, "DHCP discovery did not retry an empty lease")
             check(len(api.mutations) == 2, "Creation/start were not exactly once")
+            # Plugin and runtime SSH profiles keep the live view. A TLS trust
+            # prompt temporarily releases the terminal, then resumes the TUI.
+            for answer, expected in (("no\n", 1), ("yes\n", 0), ("\x03", 130)):
+                code, tui_output = self.terminal(str(trust_path), ("--plonk-file", variables),
+                    answers=[("Trust this certificate for this run and continue?", answer)])
+                check(code == expected, "TUI TLS approval/refusal/cancellation failed: " + tui_output)
+                check(tui_output.count("\x1b[?1049h") >= 2, "TUI did not resume after TLS prompt")
+                check("fixture-token-secret" not in tui_output, "TUI TLS prompt leaked token")
+            code, tui_output = self.terminal(str(insecure_path), ("--plonk-file", variables))
+            check(code == 0 and "\x1b[?1049h" in tui_output and "PROXMOX_SSH_READY" in tui_output,
+                  "Insecure plugin/runtime SSH lost its TUI: " + tui_output)
+            delete_source = insecure_source.split('\ntasks {', 1)[0].replace(
+                'action   = "lxc_create"', 'action   = "lxc_create"\n  ensure = "absent"')
+            delete_path = self.write("proxmox-delete-refusal", delete_source
+                + '\ntasks {\n task "Delete" {\n order = 0\n setup = [proxmox("web")]\n }\n}\n')
+            before_refusal = len(api.mutations)
+            code, tui_output = self.terminal(str(delete_path), ("--plonk-file", variables),
+                answers=[("delete proxmox web?", "no\n")])
+            check(code == 1 and len(api.mutations) == before_refusal, "Declined TUI deletion mutated API")
+            check(tui_output.count("\x1b[?1049h") >= 2, "TUI did not resume after destructive approval")
             self.cli("run", path, *flags)
             check(len(api.mutations) == 2, "Repeat run changed a matching container")
             static = source.replace('ip     = "dhcp"',
@@ -454,11 +474,13 @@ tasks {{
         check("Warning:" in result.stdout and "not approved" in result.stdout, "Key conflict was not reported")
         check(self.shell("sha256sum " + installed).stdout.split()[0] == before, "Conflicting key was overwritten")
         self.shell("test -z \"$(ls -A /srv/conflict-fixture 2>/dev/null)\"")  # nothing was cloned
-        code, output = self.terminal(name, ["--no-tui"], answer="no\n")
+        code, output = self.terminal(name, answer="no\n")
         check(code == 1 and "declined" in output, "Declining replacement was not reported")
+        check(output.count("\x1b[?1049h") >= 2, "TUI did not resume after replacement refusal")
         check(self.shell("sha256sum " + installed).stdout.split()[0] == before, "Declining changed the key")
-        code, output = self.terminal(name, ["--no-tui"], answer="yes\n")
+        code, output = self.terminal(name, answer="yes\n")
         check(code == 0 and "Replaced deploy key" in output, "Approved replacement was not performed: " + output[-2000:])
+        check(output.count("\x1b[?1049h") >= 2, "TUI did not resume after key replacement")
         check(self.shell("sha256sum " + installed).stdout.split()[0] == self.source_digest, "Approved key bytes differ")
         self.shell("printf another-fixture > " + installed)
         result = self.apply(name, "--auto-approve")
@@ -920,6 +942,41 @@ tasks {
             os.close(master)
 
     def waiting(self):
+        identity_root = self.scratch / "ssh-identity"
+        identity_root.mkdir()
+        key = identity_root / "key with spaces"
+        shutil.copyfile(self.control, key)
+        key.chmod(0o600)
+        before = hashlib.sha256(key.read_bytes()).hexdigest()
+        alias = "plonkr-explicit-identity"
+        with (Path.home() / ".ssh" / "config").open("a") as stream:
+            stream.write(f"\nHost {alias}\n  HostName 127.0.0.1\n  User ubuntu\n"
+                         f"  IdentityFile {self.deploy}\n  IdentitiesOnly yes\n"
+                         f"  UserKnownHostsFile {self.known}\n  StrictHostKeyChecking yes\n"
+                         "  BatchMode yes\n  ConnectTimeout 5\n")
+        run("ssh", alias, "true", expected=255)
+        identity_env = dict(self.env, PLONK_PROFILES_DIR=str(identity_root))
+        (identity_root / ".plonkr").write_text("ssh_dir = " + quote(identity_root) + "\n")
+        profile = ('tasks {\n task "Connect" {\n order = 0\n ssh_connect {\n'
+                   ' host = ' + quote(alias) + '\n timeout = "1s"\n'
+                   ' identity_file = "${plonk.ssh_dir}/key with spaces"\n }\n }\n'
+                   ' task "Work" {\n order = 1\n script = ["id -un"]\n }\n}\n')
+        (identity_root / "main.hcl").write_text(profile)
+        self.cli("validate", "main", env=identity_env)
+        preview = self.cli("run", "main", "--dry-run", env=identity_env)
+        check("planned" in preview.stdout, "Explicit identity dry run was not planned")
+        output = self.cli("run", "main", "--no-tui", env=identity_env).stdout
+        check("SSH target:" in output and "ubuntu" in output,
+              "Explicit identity did not authenticate and execute subsequent work")
+        check(hashlib.sha256(key.read_bytes()).hexdigest() == before,
+              "Controller identity file changed")
+        check("PRIVATE KEY" not in output, "Private key contents leaked to output")
+        key.unlink()
+        self.cli("validate", "main", env=identity_env)
+        self.cli("run", "main", "--dry-run", env=identity_env)
+        failed = self.cli("run", "main", "--no-tui", env=identity_env, expected=1)
+        check("identity_file" in failed.stdout and "SSH target:" not in failed.stdout,
+              "Missing explicit identity fell back to configured authentication")
         self.write("wait-ssh", 'tasks {\n task "SSH" {\n order = 0\n ssh_connect {\n host = '
                    + quote(self.host) + '\n timeout = "15s"\n }\n }\n}\n')
         preview = self.cli("run", "wait-ssh", "--dry-run")
@@ -960,7 +1017,9 @@ tasks {
 
     def host_key_approval(self):
         marker = self.scratch / "host-key-approved"
-        self.write("host-key-approval", 'tasks {\n' + task("Host trust", [f"touch {marker}"]) + '}\n')
+        self.write("host-key-approval", 'tasks {\n task "Runtime connection" {\n order = 0\n'
+                   ' ssh_connect {\n host = ' + quote(self.host) + '\n timeout = "15s"\n }\n }\n'
+                   + task("Host trust", [f"touch {marker}"], 1) + '}\n')
         original = self.known.read_bytes()
         try:
             for changed in (False, True):
@@ -976,6 +1035,7 @@ tasks {
                 code, output = self.terminal("host-key-approval",
                     answers=[("Trust this key for this run and continue?", "yes\n")])
                 check(code == 0 and marker.exists(), "Approved host did not continue: " + output)
+                check(output.count("\x1b[?1049h") >= 2, "TUI did not resume after runtime SSH trust")
                 check(self.known.read_bytes() == before, "Approval overwrote existing host trust")
                 check("Duration:" in output, "Final screen omitted run duration")
         finally:

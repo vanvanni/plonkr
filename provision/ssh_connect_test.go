@@ -45,6 +45,10 @@ func TestProviderSSHDiscovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
+	identity := filepath.Join(dir, "deploy key")
+	if err := os.WriteFile(identity, []byte("fixture key; must never be sent to the target"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "base.pnk"), []byte(`tasks {
  task "Included work" {
   order = 0
@@ -65,6 +69,7 @@ tasks {
   order = 1
   ssh_connect {
    source = "fake.web"
+   identity_file = "deploy key"
    timeout = "15s"
   }
  }
@@ -100,7 +105,18 @@ tasks {
 			}
 			scripts = append(scripts, step.Text)
 		}
-		return e.Execute(ctx, step, stdout, stderr)
+		if err := e.Execute(ctx, step, stdout, stderr); err != nil {
+			return err
+		}
+		if step.Op == profile.OpSSHConnect || step.Op == profile.OpShell {
+			inv := readCapture(t, capture)
+			i := slices.Index(inv.Args, "-i")
+			if i < 0 || i+1 >= len(inv.Args) || inv.Args[i+1] != identity ||
+				!slices.Contains(inv.Args, "IdentitiesOnly=yes") || strings.Contains(inv.Stdin, "fixture key") {
+				t.Fatalf("identity not preserved for %s: %+v", step.Op, inv)
+			}
+		}
+		return nil
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

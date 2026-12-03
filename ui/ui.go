@@ -101,6 +101,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case runner.Event:
 		m.event(msg)
 		return m, m.receive()
+	case promptRequest:
+		return m, tea.Exec(&promptCommand{promptRequest: msg, view: m.View()}, func(err error) tea.Msg {
+			return promptResult{reply: msg.reply, err: err}
+		})
+	case promptResult:
+		msg.reply <- msg.err
+		return m, m.receive()
 	case finished:
 		m.ended = time.Now()
 		m.complete = true
@@ -342,6 +349,19 @@ func Run(ctx context.Context, host string, plan *profile.Plan, work func(context
 	}
 	workCtx, cancel := context.WithCancel(ctx)
 	events := make(chan tea.Msg, 128)
+	workCtx = context.WithValue(workCtx, promptKey{}, func(request promptRequest) error {
+		select {
+		case events <- request:
+		case <-request.ctx.Done():
+			return request.ctx.Err()
+		}
+		select {
+		case err := <-request.reply:
+			return err
+		case <-request.ctx.Done():
+			return request.ctx.Err()
+		}
+	})
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	m := newModel(host, plan, cancel)

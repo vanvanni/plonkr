@@ -5,6 +5,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {scan, suggestions} = require('../language.cjs');
 
+test('completes SSH identity files with controller path help', () => {
+  const entry = suggestions('tasks { task "Connect" { ssh_connect {\n').find(x => x.name === 'identity_file');
+  assert.ok(entry);
+  assert.equal(entry.insert, 'identity_file = ${1:""}');
+  const {helpFor} = require('../language.cjs');
+  assert.match(helpFor('ssh_connect', 'identity_file'), /ssh-agent/);
+});
+
 test('completes opt-in Proxmox certificate bypass with a secure default', () => {
   const entry = suggestions('plugin "proxmox" {\n').find(x => x.name === 'insecure');
   assert.ok(entry);
