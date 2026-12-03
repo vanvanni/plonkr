@@ -213,9 +213,13 @@ class Suite:
                 check(api.fingerprint.lower().replace(":", "") in trust_output.lower(), "Certificate fingerprint missing")
                 check("fixture-token-secret" not in trust_output, "TLS approval leaked token")
             check(trust_path.read_text() == unpinned, "Approval changed profile settings")
+            insecure_source = unpinned.replace('plugin "proxmox" {', 'plugin "proxmox" {\n  insecure = true')
+            insecure_path = self.write("proxmox-insecure", insecure_source)
+            insecure_preview = self.cli("run", insecure_path, "--dry-run", *flags).stdout
+            check("+ create" in insecure_preview and not api.mutations, "Insecure preview failed or mutated API")
             preview = self.cli("run", path, "--dry-run", *flags).stdout
             check("+ create" in preview and not api.mutations, "API dry run mutated the container")
-            output = self.cli("run", path, *flags).stdout
+            output = self.cli("run", insecure_path, *flags).stdout
             check("WARNINGS: 1" in output and "fixture warning from completed creation" in output,
                   "Successful task warning was hidden or treated as failure")
             check("PROXMOX_SSH_READY" in output and "ubuntu@192.0.2.120" in output,

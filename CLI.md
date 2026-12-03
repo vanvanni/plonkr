@@ -1,4 +1,4 @@
-# Plonkr CLI (`plonk`) — v2026.12.0-beta.9
+# Plonkr CLI (`plonk`) — v2026.12.0-beta.10
 
 This guide covers the `plonk` command in detail: commands and options, profile
 syntax beyond the basics, execution behavior and edge cases. The
@@ -371,7 +371,8 @@ Plugin settings:
 | `endpoint` | required | HTTPS origin, optionally ending in `/api2/json`. No embedded credentials, query or fragment. |
 | `token_id` | required | Full `USER@REALM!TOKEN` ID. |
 | `token_secret` | required, sensitive | API token secret, preferably from `.plonkr`. |
-| `tls_fingerprint` | system CA validation | Optional SHA-256 leaf certificate fingerprint, hex with optional colons. Pins that certificate instead of CA/hostname validation; obtain it through a trusted channel. No insecure TLS switch. |
+| `tls_fingerprint` | system CA validation | Optional SHA-256 leaf certificate fingerprint, hex with optional colons. Pins that certificate instead of CA/hostname validation; obtain it through a trusted channel. Cannot be combined with `insecure = true`. |
+| `insecure` | `false` | Added in 2026.12.0-beta.10. Set `true` to disable HTTPS certificate and hostname verification without a trust prompt. Traffic is encrypted but server identity is not verified. Cannot be combined with `tls_fingerprint`. |
 | `timeout` | `"10m"` | Maximum per read or create/update/delete operation, 1s–1h. Each HTTP request also has a 30s limit. |
 
 Declare `proxmox "LABEL" { action = "lxc_create", ... }` and call
@@ -452,7 +453,7 @@ that exact certificate for the run before any API credentials or HTTP request ar
 sent; changed certificates then fail. Profiles and system trust are unchanged.
 An explicit `tls_fingerprint` remains authoritative: a mismatch never offers an
 override. `--auto-approve` and `--force` do not approve HTTPS identity. Unattended
-runs require CA trust or a verified pin. Offline validation does not connect;
+runs require CA trust, a verified pin, or explicit `insecure = true`. Offline validation does not connect;
 API dry-run previews can request certificate approval because they read Proxmox.
 Only a failed TLS handshake is retried after approval; sent mutations are never
 retried automatically.

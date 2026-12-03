@@ -18,7 +18,7 @@ const fields = {
   include: {arguments: '{}'}, snippet: {commands: '[]'},
   argument: {type: 'string', prompt: '""', default: '""'},
   validation: {pattern: '""', message: '""', choices: '[]', min: '0', max: '100', min_length: '1', max_length: '64'},
-  plugin: {endpoint: '""', token_id: '""', token_secret: 'plonk.proxmox_token', tls_fingerprint: '""', timeout: '"3m"'},
+  plugin: {endpoint: '""', token_id: '""', token_secret: 'plonk.proxmox_token', tls_fingerprint: '""', insecure: 'false', timeout: '"3m"'},
   proxmox: {
     action: '"lxc_create"', node: '""', vmid: '100', hostname: '""', template: '""',
     cores: '2', memory: '1024', rootfs: '{}', network: '{}', public_keys: '[]',
@@ -28,6 +28,9 @@ const fields = {
   proxmoxNetwork: {name: '"eth0"', bridge: '"vmbr0"', ip: '"dhcp"', gateway: '"192.168.1.1"', tag: '42'}
 };
 const fieldHelp = {
+  plugin: {
+    insecure: 'CLI 2026.12.0-beta.10+: disable Proxmox HTTPS certificate and hostname verification without a prompt. Defaults to false; cannot be combined with tls_fingerprint.'
+  },
   proxmox: {
     root_password: 'Initial root password. Reference a private .plonkr value. Creation only; public_keys are still required.',
     start: 'Start immediately and ensure running on reruns. False does not stop a running container.',
