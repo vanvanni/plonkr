@@ -56,6 +56,7 @@ const functions = {
   log: ['"${1:message}"', 'Print a controller-side message; an optional second argument selects its color.'],
   wait: ['"${1:5s}"', 'Pause on the controller for a bounded duration.'],
   shellquote: ['${1:value}', 'Quote a value as one POSIX shell argument.'],
+  read_file: ['"${1:path}"', 'CLI 2026.12.0-beta.7+: read controller UTF-8 text in plugin settings/definitions. Relative paths use the setup root; absolute paths are allowed.'],
   proxmox: ['"${1:label}"', 'Reconcile a declared Proxmox LXC. Setup only.']
 };
 const labelled = new Set(['repository', 'unit', 'task', 'argument', 'include', 'snippet', 'plugin', 'proxmox']);

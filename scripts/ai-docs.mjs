@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 // Review the AI guidance and migrations when CLI behavior/version changes.
-export const reviewedVersion = '2026.12.0-beta.6';
+export const reviewedVersion = '2026.12.0-beta.7';
 export const recipeFiles = [
   'examples/minimal.hcl', 'examples/minimal.pnk', 'examples/app-machine.hcl',
   'examples/arguments.hcl', 'examples/snippets/common.hcl',
