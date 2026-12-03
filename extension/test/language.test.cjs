@@ -31,6 +31,19 @@ test('comments, escaped strings and heredocs do not change structural context', 
   }
 });
 
+test('completes Proxmox LXC options and keeps network fields in their object', () => {
+  const lxc = 'proxmox "web" {\n';
+  const names = source => suggestions(source).filter(entry => entry.kind === 'field').map(entry => entry.name);
+  for (const field of ['root_password', 'start', 'start_on_boot']) assert.ok(names(lxc).includes(field));
+  assert.equal(suggestions(lxc).find(x => x.name === 'root_password').insert,
+    'root_password = ${1:plonk.proxmox.root_password}');
+  assert.deepEqual(names(lxc + 'network = {\n'), ['name', 'bridge', 'ip', 'gateway', 'tag']);
+  assert.ok(names(lxc + 'network = { name = "lan0" }\n').includes('root_password'));
+  assert.ok(!names(lxc + 'rootfs = {\n').includes('tag'));
+  assert.ok(!names('unit "web" { vars = { network = {\n').includes('tag'));
+  assert.deepEqual(scan(lxc + 'network = { name = "lan0" }\n}').symbols.map(x => x.type), ['proxmox']);
+});
+
 test('outline spans blocks and ignores fake blocks inside commands', () => {
   const text = 'tasks { task "real" { script = ["task fake { }"] } }';
   const symbols = scan(text).symbols;
