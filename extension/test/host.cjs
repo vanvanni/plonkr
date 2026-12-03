@@ -28,7 +28,8 @@ async function run() {
   assert.ok(netItems.items.some(item => item.label === 'name'));
   assert.ok(netItems.items.some(item => item.label === 'tag'));
   const tagHover = await vscode.commands.executeCommand('vscode.executeHoverProvider', lxc.uri, new vscode.Position(4, 5));
-  assert.match(JSON.stringify(tagHover), /VLAN tag/);
+  assert.ok(tagHover.some(hint => hint.contents.some(content =>
+    (typeof content === 'string' ? content : content.value)?.includes('VLAN tag'))));
   const input = 'name="Machine"\ntasks {\ntask "Inspect" {\nscript=["id"]\n}\n}\n';
   const formattingDoc = await vscode.workspace.openTextDocument(vscode.Uri.parse('untitled:formatter-smoke.pnk'));
   assert.equal(formattingDoc.languageId, 'plonkr', '.pnk must automatically select Plonkr');
