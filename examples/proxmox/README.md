@@ -54,11 +54,27 @@ network = {
 }
 ```
 
-For DHCP, Plonkr reads the running container's `eth0` addresses via the Proxmox
+For DHCP, Plonkr reads the running container's interface addresses via the Proxmox
 API. It supports both legacy `inet` and newer `ip-addresses` responses, ignores
 loopback/link-local/IPv6 addresses, and refuses ambiguous multiple IPv4 addresses.
 Discovery and SSH login share `ssh_connect.timeout` (default 3m). The API token
 does not grant SSH access to the guest.
+
+With 2026.12.0-beta.5 or newer, you can name the guest interface and configure a
+VLAN, an initial root password and both startup settings independently:
+
+```hcl
+# Inside proxmox "web", replacing the original network object.
+network = { name = "lan0", bridge = "vmbr0", ip = "dhcp", tag = 42 }
+root_password = plonk.proxmox_root_password
+start = true
+start_on_boot = true
+```
+
+Set `proxmox_root_password` in your private `.plonkr` file. Omit
+`root_password` to keep key-only provisioning, and keep `public_keys` either
+way. The password does not change on reruns. If you set `start = false` for
+creation, leave out the later SSH tasks unless you start the container separately.
 
 Rerunning reconciles supported settings. Existing unmanaged containers and IDs
 used by a VM or on another node are refused. Keep the Plonkr metadata in the

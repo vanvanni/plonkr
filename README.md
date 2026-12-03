@@ -29,7 +29,7 @@
 
 Plonkr automates the setup work that comes after creating a machine. Describe users, groups, repositories and ordered tasks in a profile, then run it against a host you can already reach over SSH. The command is **plonk**.
 
-**Beta — no stable release yet.** The current version is **2026.12.0-beta.4**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
+**Beta — no stable release yet.** The current candidate is **2026.12.0-beta.5**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
 
 ## What you can do
 
@@ -49,7 +49,7 @@ The current source adds the first provider, [Proxmox LXC](CLI.md#proxmox-lxc),
 with `action = "lxc_create"` and static/DHCP SSH discovery, introduced in 2026.12.0-beta.2;
 creation, static/DHCP discovery and SSH have been exercised on Proxmox VE 9.2.21
 with Ubuntu 26.04 from a Windows controller. See the
-[example and setup instructions](examples/proxmox/README.md). Beta.6
+[example and setup instructions](examples/proxmox/README.md). 2026.12.0-beta.5 adds an interface name, VLAN tag, initial root password and independent boot startup to the LXC provider. Beta.6
 also implements the [`.plonkr` variables file](docs/guide/variables.html).
 Controller-only profiles can use `plonk run PROFILE` without an SSH host.
 Beta.6 includes the `ssh_connect` interface for runtime
@@ -167,6 +167,16 @@ for cloning and subsequent pulls. Existing unrelated SSH configuration is preser
 ## Execution behavior
 
 Work runs sequentially and stops at the first failure. There is no automatic rollback. Shell state does not carry between separate script items. Matching existing checkouts are verified; they are not automatically updated. Logs contain commands and output, so avoid printing secrets from profiles.
+
+## Use Plonkr with an AI assistant
+
+The [AI documentation pack](docs/ai/index.md) provides a complete context file,
+a companion skill and worked shell/Ansible migrations. Give the context to an
+assistant to request examples or convert existing automation. The pack documents
+version compatibility and validation limits; it does not train a model or execute
+generated setups. Build the downloadable files with `npm run build`, or use the
+AI documentation link in the deployed guide once these changes are published.
+Maintainers can check the recipe profiles offline with `npm run check:ai`.
 
 ## Development and testing
 

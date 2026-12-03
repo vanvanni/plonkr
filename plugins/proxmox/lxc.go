@@ -59,6 +59,7 @@ func readContainer(ctx context.Context, r plugin.Run[*client], want container) (
 		RootFS       string `json:"rootfs"`
 		Net0         string `json:"net0"`
 		Unprivileged int    `json:"unprivileged"`
+		OnBoot       int    `json:"onboot"`
 		Features     string `json:"features"`
 		Digest       string `json:"digest"`
 		Lock         string `json:"lock"`
@@ -79,8 +80,8 @@ func readContainer(ctx context.Context, r plugin.Run[*client], want container) (
 		return container{}, false, fmt.Errorf("container is locked (%s); wait for its Proxmox task to finish", cfg.Lock)
 	}
 	net := parseOptions(cfg.Net0)
-	if net["name"] != "eth0" {
-		return container{}, false, errors.New("managed net0 must use interface eth0")
+	if !validNetName(net["name"]) {
+		return container{}, false, errors.New("managed net0 has no valid interface name")
 	}
 	root := parseOptions(cfg.RootFS)
 	storage, _, ok := strings.Cut(root["volume"], ":")
@@ -103,9 +104,10 @@ func readContainer(ctx context.Context, r plugin.Run[*client], want container) (
 	return container{
 		Label: want.Label, Node: want.Node, VMID: want.VMID, Hostname: cfg.Hostname,
 		Template: meta.Template, KeysHash: meta.KeysHash, Cores: cfg.Cores, Memory: cfg.Memory,
-		Storage: storage, Size: size, Bridge: net["bridge"], IP: net["ip"], Gateway: net["gw"],
-		Unprivileged: cfg.Unprivileged == 1, Nesting: parseOptions(cfg.Features)["nesting"] == "1",
-		Digest: cfg.Digest, NetConfig: cfg.Net0, Features: cfg.Features, Description: cfg.Description, Running: status.Status == "running",
+		Storage: storage, Size: size, Unprivileged: cfg.Unprivileged == 1,
+		Nesting: parseOptions(cfg.Features)["nesting"] == "1", OnBoot: cfg.OnBoot == 1,
+		Digest: cfg.Digest, NetConfig: formatOptions(net), Features: cfg.Features,
+		Description: cfg.Description, Running: status.Status == "running",
 	}, true, nil
 }
 
@@ -127,6 +129,12 @@ func createContainer(ctx context.Context, r plugin.Run[*client], want container)
 	}
 	if want.Nesting {
 		form.Set("features", "nesting=1")
+	}
+	if want.StartOnBoot != nil {
+		form.Set("onboot", bit(*want.StartOnBoot))
+	}
+	if password := want.RootPassword.Reveal(); password != "" {
+		form.Set("password", password)
 	}
 	if err := r.Client.task(ctx, "POST", "/nodes/"+want.Node+"/lxc", form, r.Out); err != nil {
 		return err
@@ -164,8 +172,11 @@ func updateContainer(ctx context.Context, r plugin.Run[*client], have, want cont
 	if have.Memory != want.Memory {
 		form.Set("memory", strconv.Itoa(want.Memory))
 	}
-	if have.Bridge != want.Bridge || have.IP != want.IP || have.Gateway != want.Gateway {
-		form.Set("net0", networkConfig(want, have.NetConfig))
+	if net := networkConfig(want, have.NetConfig); net != have.NetConfig {
+		form.Set("net0", net)
+	}
+	if want.StartOnBoot != nil && have.OnBoot != *want.StartOnBoot {
+		form.Set("onboot", bit(*want.StartOnBoot))
 	}
 	if have.Nesting != want.Nesting {
 		features := parseOptions(have.Features)
@@ -214,7 +225,7 @@ func resolveSSH(ctx context.Context, c *client, want container) (plugin.SSHConfi
 	if !found || !have.Running {
 		return plugin.SSHConfig{}, errors.New("container is absent or stopped; run proxmox creation first")
 	}
-	if have.Bridge != want.Bridge || have.IP != want.IP || have.Gateway != want.Gateway {
+	if networkConfig(want, have.NetConfig) != have.NetConfig {
 		return plugin.SSHConfig{}, errors.New("container network differs from its definition; reconcile it before connecting")
 	}
 	if want.IP != "dhcp" {
@@ -236,7 +247,7 @@ func resolveSSH(ctx context.Context, c *client, want container) (plugin.SSHConfi
 	}
 	addresses := []string{}
 	for _, iface := range interfaces {
-		if iface.Name != "eth0" {
+		if iface.Name != want.NetName {
 			continue
 		}
 		candidates := []string{iface.Inet}
@@ -254,20 +265,27 @@ func resolveSSH(ctx context.Context, c *client, want container) (plugin.SSHConfi
 	slices.Sort(addresses)
 	addresses = slices.Compact(addresses)
 	if len(addresses) == 0 {
-		return plugin.SSHConfig{}, errors.New("waiting for a DHCP IPv4 address on eth0")
+		return plugin.SSHConfig{}, fmt.Errorf("waiting for a DHCP IPv4 address on %s", want.NetName)
 	}
 	if len(addresses) > 1 {
-		return plugin.SSHConfig{}, errors.New("eth0 has multiple IPv4 addresses; use an explicit ssh_connect host")
+		return plugin.SSHConfig{}, fmt.Errorf("%s has multiple IPv4 addresses; use an explicit ssh_connect host", want.NetName)
 	}
 	return plugin.SSHConfig{Host: addresses[0], User: "root"}, nil
 }
 
 func networkConfig(want container, previous string) string {
 	options := parseOptions(previous)
-	options["name"], options["bridge"], options["ip"] = "eth0", want.Bridge, want.IP
+	options["name"], options["bridge"], options["ip"] = want.NetName, want.Bridge, want.IP
 	delete(options, "gw")
 	if want.Gateway != "" {
 		options["gw"] = want.Gateway
+	}
+	if want.VLANTag != nil {
+		if *want.VLANTag == 0 {
+			delete(options, "tag")
+		} else {
+			options["tag"] = strconv.Itoa(*want.VLANTag)
+		}
 	}
 	return formatOptions(options)
 }

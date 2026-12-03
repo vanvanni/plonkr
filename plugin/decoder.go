@@ -26,6 +26,12 @@ func NewDecoder(label string, values map[string]cty.Value, attrs []Attribute, re
 }
 func (d *Decoder) Label() string { return d.label }
 
+// Has reports whether an attribute was supplied, without reading its value.
+func (d *Decoder) Has(name string) bool {
+	_, ok := d.values[name]
+	return ok
+}
+
 // Only rejects unknown members of a nested object, whose schema belongs to its provider.
 func (d *Decoder) Only(names ...string) {
 	for name := range d.values {

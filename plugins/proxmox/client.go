@@ -129,6 +129,9 @@ func (c *client) request(ctx context.Context, method, path string, form url.Valu
 }
 
 func (c *client) task(ctx context.Context, method, path string, form url.Values, out io.Writer) error {
+	// A password-bearing create can fail in guest setup. Avoid printing the
+	// server's free-form status or warning text for that task.
+	sensitive := form.Has("password")
 	var upid string
 	if err := c.request(ctx, method, path, form, &upid); err != nil {
 		return err
@@ -149,9 +152,12 @@ func (c *client) task(ctx context.Context, method, path string, form url.Values,
 		switch status.Status {
 		case "stopped":
 			if taskWarnings.MatchString(status.Exit) {
-				return c.reportWarnings(ctx, out, statusPath, status.Exit)
+				return c.reportWarnings(ctx, out, statusPath, status.Exit, sensitive)
 			}
 			if status.Exit != "OK" {
+				if sensitive {
+					return fmt.Errorf("Proxmox task %q failed; inspect its task log", upid)
+				}
 				return fmt.Errorf("Proxmox task %q failed: %q", upid, status.Exit)
 			}
 			return nil
@@ -165,12 +171,15 @@ func (c *client) task(ctx context.Context, method, path string, form url.Values,
 	}
 }
 
-func (c *client) reportWarnings(ctx context.Context, out io.Writer, statusPath, exit string) error {
+func (c *client) reportWarnings(ctx context.Context, out io.Writer, statusPath, exit string, sensitive bool) error {
 	if out == nil {
 		out = io.Discard
 	}
 	if _, err := fmt.Fprintf(out, "Proxmox task completed with %s; inspect its task log.\n", exit); err != nil {
 		return err
+	}
+	if sensitive {
+		return nil
 	}
 	var lines []struct {
 		Text string `json:"t"`
