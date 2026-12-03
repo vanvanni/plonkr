@@ -56,7 +56,7 @@ Commands:
 - `--force` — run tasks even when their `lock` would bypass them; their lock state is still recorded afterwards. An explicit bypass still wins.
 - `--profiles-dir DIR` — override the profiles base directory.
 - `--no-tui` — force plain streaming output instead of the Bubble Tea screen.
-- `--auto-approve` — approve differing target deploy keys and destructive plugin actions (delete, replace) without a prompt. Key warnings are still printed. Without this flag, they require `y`/`yes` in a terminal; declining or running unattended leaves the old key or object untouched. Runs using deploy keys or plugins use plain output so warnings and prompts remain visible.
+- `--auto-approve` — approve differing target deploy keys and destructive plugin actions (delete, replace) without a prompt. Key warnings are still printed. Without this flag, they require `y`/`yes` in a terminal; declining or running unattended leaves the old key or object untouched. Plugin, deploy-key and runtime SSH profiles retain the live UI. Approval prompts temporarily release the terminal, then the same view resumes.
 - `--tty` — allocate a remote PTY for interactive prompts (disables TUI; managed actions still use noninteractive `sudo`/`runuser`; wait probes never use a PTY).
 - Dynamic profile flags discovered from `flag("name", ...)` are registered automatically; inspect them with `plonk run HOST PROFILE --help`.
 
@@ -334,8 +334,8 @@ There is no state file, orphan cleanup or rollback.
 read objects and compare them, but never mutates objects, prompts for destructive
 approval or uses target SSH. Operation actions are only planned. Bypassed or
 flag-disabled steps do not connect. Successfully connected clients close even
-on failure or cancellation. Plugin runs use plain output to keep approvals
-visible. Plugin calls buffer up to 1 MiB of output before redaction (and flush
+on failure or cancellation. Plugin runs retain the live UI. Approvals briefly
+release the terminal, then the same view resumes. Plugin calls buffer up to 1 MiB of output before redaction (and flush
 their sanitized diff before approval). Core SSH output streams through a
 redactor that handles credentials split across writes.
 
@@ -515,7 +515,7 @@ pins that exact key in a private temporary file for this run; existing
 `known_hosts` entries are preserved, so subsequent runs may ask again. Neither
 `--force` nor `--auto-approve` grants host identity approval. Unattended runs keep
 OpenSSH's configured trust policy and cannot answer this prompt. Runtime
-`ssh_connect` profiles use plain output to keep approval prompts visible.
+`ssh_connect` profiles retain the live UI. Approvals briefly release the terminal, then the same progress view resumes.
 
 Note: if `ssh` connects as a non-root user different from `repository.user`, stdin passes through `sudo -n -H -u`, so connecting directly as `root` or `repository.user` avoids target sudo input logging.
 

@@ -226,6 +226,26 @@ class Suite:
                   "DHCP discovery did not reach actual authenticated SSH")
             check(api.discovery_calls >= 2, "DHCP discovery did not retry an empty lease")
             check(len(api.mutations) == 2, "Creation/start were not exactly once")
+            # Plugin and runtime SSH profiles keep the live view. A TLS trust
+            # prompt temporarily releases the terminal, then resumes the TUI.
+            for answer, expected in (("no\n", 1), ("yes\n", 0), ("\x03", 130)):
+                code, tui_output = self.terminal(str(trust_path), ("--plonk-file", variables),
+                    answers=[("Trust this certificate for this run and continue?", answer)])
+                check(code == expected, "TUI TLS approval/refusal/cancellation failed: " + tui_output)
+                check(tui_output.count("\x1b[?1049h") >= 2, "TUI did not resume after TLS prompt")
+                check("fixture-token-secret" not in tui_output, "TUI TLS prompt leaked token")
+            code, tui_output = self.terminal(str(insecure_path), ("--plonk-file", variables))
+            check(code == 0 and "\x1b[?1049h" in tui_output and "PROXMOX_SSH_READY" in tui_output,
+                  "Insecure plugin/runtime SSH lost its TUI: " + tui_output)
+            delete_source = insecure_source.split('\ntasks {', 1)[0].replace(
+                'action   = "lxc_create"', 'action   = "lxc_create"\n  ensure = "absent"')
+            delete_path = self.write("proxmox-delete-refusal", delete_source
+                + '\ntasks {\n task "Delete" {\n order = 0\n setup = [proxmox("web")]\n }\n}\n')
+            before_refusal = len(api.mutations)
+            code, tui_output = self.terminal(str(delete_path), ("--plonk-file", variables),
+                answers=[("delete proxmox web?", "no\n")])
+            check(code == 1 and len(api.mutations) == before_refusal, "Declined TUI deletion mutated API")
+            check(tui_output.count("\x1b[?1049h") >= 2, "TUI did not resume after destructive approval")
             self.cli("run", path, *flags)
             check(len(api.mutations) == 2, "Repeat run changed a matching container")
             static = source.replace('ip     = "dhcp"',
@@ -454,11 +474,13 @@ tasks {{
         check("Warning:" in result.stdout and "not approved" in result.stdout, "Key conflict was not reported")
         check(self.shell("sha256sum " + installed).stdout.split()[0] == before, "Conflicting key was overwritten")
         self.shell("test -z \"$(ls -A /srv/conflict-fixture 2>/dev/null)\"")  # nothing was cloned
-        code, output = self.terminal(name, ["--no-tui"], answer="no\n")
+        code, output = self.terminal(name, answer="no\n")
         check(code == 1 and "declined" in output, "Declining replacement was not reported")
+        check(output.count("\x1b[?1049h") >= 2, "TUI did not resume after replacement refusal")
         check(self.shell("sha256sum " + installed).stdout.split()[0] == before, "Declining changed the key")
-        code, output = self.terminal(name, ["--no-tui"], answer="yes\n")
+        code, output = self.terminal(name, answer="yes\n")
         check(code == 0 and "Replaced deploy key" in output, "Approved replacement was not performed: " + output[-2000:])
+        check(output.count("\x1b[?1049h") >= 2, "TUI did not resume after key replacement")
         check(self.shell("sha256sum " + installed).stdout.split()[0] == self.source_digest, "Approved key bytes differ")
         self.shell("printf another-fixture > " + installed)
         result = self.apply(name, "--auto-approve")
@@ -960,7 +982,9 @@ tasks {
 
     def host_key_approval(self):
         marker = self.scratch / "host-key-approved"
-        self.write("host-key-approval", 'tasks {\n' + task("Host trust", [f"touch {marker}"]) + '}\n')
+        self.write("host-key-approval", 'tasks {\n task "Runtime connection" {\n order = 0\n'
+                   ' ssh_connect {\n host = ' + quote(self.host) + '\n timeout = "15s"\n }\n }\n'
+                   + task("Host trust", [f"touch {marker}"], 1) + '}\n')
         original = self.known.read_bytes()
         try:
             for changed in (False, True):
@@ -976,6 +1000,7 @@ tasks {
                 code, output = self.terminal("host-key-approval",
                     answers=[("Trust this key for this run and continue?", "yes\n")])
                 check(code == 0 and marker.exists(), "Approved host did not continue: " + output)
+                check(output.count("\x1b[?1049h") >= 2, "TUI did not resume after runtime SSH trust")
                 check(self.known.read_bytes() == before, "Approval overwrote existing host trust")
                 check("Duration:" in output, "Final screen omitted run duration")
         finally:
