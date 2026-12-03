@@ -1,5 +1,11 @@
 # Opt-in Multipass acceptance suite
 
+Beta.11 adds explicit `ssh_connect.identity_file` coverage to the waiting/runtime
+group: real authentication with a controller key path containing spaces, private
+`.plonkr` interpolation, a configured wrong key, subsequent remote work, unchanged
+source bytes and missing-key refusal. Offline validation and previews accept a
+missing key without reading it. This fixture uses only disposable VM keys.
+
 Grouped variables verification (2026-12-02, beta.4 preparation): the full suite
 passed in 564 seconds with native Windows vet/package checks, Linux Go 1.26.0
 vet/race tests and all 23/23 real-SSH scenario groups. The simulated Proxmox API

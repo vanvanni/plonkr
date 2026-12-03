@@ -1,13 +1,75 @@
 package profile
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/zclconf/go-cty/cty"
 )
+
+func TestSSHConnectIdentityFile(t *testing.T) {
+	base := t.TempDir()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ path, want string }{
+		{"keys/deploy key", filepath.Join(base, "keys", "deploy key")},
+		{"~/.ssh/id_ed25519", filepath.Join(home, ".ssh", "id_ed25519")},
+		{filepath.ToSlash(filepath.Join(base, "absolute key")), filepath.Join(base, "absolute key")},
+	} {
+		source := taskSource("Connect", "order = 0\nssh_connect {\n host = \"web\"\n identity_file = "+strconv.Quote(tc.path)+"\n}")
+		plan, err := ParseWithBase([]byte(source), "test.hcl", base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := plan.Tasks[0].Steps[0].Connection.IdentityFile; got != tc.want {
+			t.Fatalf("identity_file = %q, want %q", got, tc.want)
+		}
+	}
+	for _, value := range []string{`""`, `"   "`, `"bad\npath"`, `"bad\u0000path"`, `true`, `[]`} {
+		source := taskSource("Connect", "order = 0\nssh_connect {\n host = \"web\"\n identity_file = "+value+"\n}")
+		if _, err := ParseWithBase([]byte(source), "test.hcl", base); err == nil {
+			t.Fatalf("accepted identity_file = %s", value)
+		}
+	}
+}
+
+func TestSSHConnectIdentityVariables(t *testing.T) {
+	base := t.TempDir()
+	source := taskSource("Connect", `order = 0
+ssh_connect {
+ host = "web"
+ identity_file = "${plonk.ssh_dir}/id_ed25519"
+}`)
+	p, err := Prepare([]byte(source), "test.hcl", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	needs, _, err := p.VariableNeeds(nil, nil, nil)
+	if err != nil || !slices.Equal(needs, []string{"ssh_dir"}) {
+		t.Fatalf("needs = %v, error = %v", needs, err)
+	}
+	if _, err := p.Bind(nil); err == nil || !strings.Contains(err.Error(), "missing variable") {
+		t.Fatalf("missing identity variable: %v", err)
+	}
+	needs, _, err = p.VariableNeeds(nil, nil, map[string]bool{"Connect": true})
+	if err != nil || len(needs) != 0 {
+		t.Fatalf("bypassed needs = %v, error = %v", needs, err)
+	}
+	plan, err := p.BindVariables(nil, map[string]cty.Value{"ssh_dir": cty.StringVal(filepath.ToSlash(base))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := plan.Tasks[0].Steps[0].Connection.IdentityFile; got != filepath.Join(base, "id_ed25519") {
+		t.Fatal(got)
+	}
+}
 
 func TestSSHConnectOrdering(t *testing.T) {
 	plan := parseOK(t, `configuration { users = [{name = "app"}] }

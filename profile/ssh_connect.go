@@ -2,6 +2,8 @@ package profile
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -14,11 +16,13 @@ import (
 // Source identifies a plugin definition; Host is a literal destination instead.
 type SSHConnect struct {
 	Host, Source, User string
+	IdentityFile       string
+	Variables          []string
 }
 
 var sshConnectSchema = hcl.BodySchema{
 	Attributes: []hcl.AttributeSchema{
-		{Name: "host"}, {Name: "source"}, {Name: "user"}, {Name: "timeout"},
+		{Name: "host"}, {Name: "source"}, {Name: "user"}, {Name: "timeout"}, {Name: "identity_file"},
 	},
 }
 
@@ -47,22 +51,44 @@ func SSHDestination(host, user string) (string, error) {
 	return user + "@" + host, nil
 }
 
-func decodeSSHConnect(block *hcl.Block) (Step, error) {
-	attrs, err := blockAttributes(block.Body, "host", "source", "user", "timeout")
+func decodeSSHConnect(block *hcl.Block, base string) (Step, error) {
+	attrs, err := blockAttributes(block.Body, "host", "source", "user", "timeout", "identity_file")
 	if err != nil {
 		return Step{}, err
 	}
-	f, err := evaluateLiterals(attrs, "host", "source", "user", "timeout")
+	f, err := evaluateLiterals(attrs, "host", "source", "user", "timeout", "identity_file")
 	if err != nil {
 		return Step{}, err
 	}
 	c := SSHConnect{
 		Host: f.optionalString("host", ""), Source: f.optionalString("source", ""),
-		User: f.optionalString("user", ""),
+		User:         f.optionalString("user", ""),
+		IdentityFile: f.optionalString("identity_file", ""),
 	}
 	timeout := f.optionalString("timeout", "3m")
 	if f.err != nil {
 		return Step{}, f.err
+	}
+	if a := attrs["identity_file"]; a != nil {
+		c.Variables = plonkNames(a.Expr)
+		path := c.IdentityFile
+		if strings.TrimSpace(path) == "" || strings.ContainsAny(path, "\x00\r\n") {
+			return Step{}, fmt.Errorf("identity_file must be a non-empty controller file path without NUL or newlines")
+		}
+		if strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return Step{}, fmt.Errorf("identity_file: %w", err)
+			}
+			path = filepath.Join(home, path[2:])
+		}
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(base, path)
+		}
+		c.IdentityFile, err = filepath.Abs(path)
+		if err != nil {
+			return Step{}, fmt.Errorf("identity_file: %w", err)
+		}
 	}
 	_, hasHost := attrs["host"]
 	_, hasSource := attrs["source"]
