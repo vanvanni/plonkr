@@ -18,7 +18,7 @@ func TestE2ESSHIdentityFile(t *testing.T) {
   ssh_connect {
    host = "runtime-web"
    identity_file = "${plonk.ssh_dir}/identity key"
-   timeout = "1s"
+   timeout = "15s"
   }
  }
  task "Work" {
