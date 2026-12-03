@@ -19,8 +19,32 @@ const fields = {
   argument: {type: 'string', prompt: '""', default: '""'},
   validation: {pattern: '""', message: '""', choices: '[]', min: '0', max: '100', min_length: '1', max_length: '64'},
   plugin: {endpoint: '""', token_id: '""', token_secret: 'plonk.proxmox_token', tls_fingerprint: '""', timeout: '"3m"'},
-  proxmox: {action: '"lxc_create"', node: '""', vmid: '100', hostname: '""', template: '""', cores: '2', memory: '1024', rootfs: '{}', network: '{}', public_keys: '[]', unprivileged: 'true', start: 'true', nesting: 'true'}
+  proxmox: {
+    action: '"lxc_create"', node: '""', vmid: '100', hostname: '""', template: '""',
+    cores: '2', memory: '1024', rootfs: '{}', network: '{}', public_keys: '[]',
+    root_password: 'plonk.proxmox.root_password', unprivileged: 'true',
+    start: 'true', start_on_boot: 'false', nesting: 'true'
+  },
+  proxmoxNetwork: {name: '"eth0"', bridge: '"vmbr0"', ip: '"dhcp"', gateway: '"192.168.1.1"', tag: '42'}
 };
+const fieldHelp = {
+  proxmox: {
+    root_password: 'Initial root password. Reference a private .plonkr value. Creation only; public_keys are still required.',
+    start: 'Start immediately and ensure running on reruns. False does not stop a running container.',
+    start_on_boot: 'Start when the Proxmox node boots. Omit to keep the existing setting or use the Proxmox default for a new container.'
+  },
+  proxmoxNetwork: {
+    name: 'Interface name inside the container (default eth0). DHCP discovery uses this name.',
+    bridge: 'Proxmox bridge to attach this interface to.',
+    ip: 'Use "dhcp" or a static IPv4 address with a CIDR prefix.',
+    tag: 'VLAN tag (1–4094). Set 0 to clear it or omit to leave it unmanaged.',
+    gateway: 'Optional IPv4 gateway. Use only with a static IPv4 address.'
+  }
+};
+function helpFor(context, name) {
+  const help = fieldHelp[context];
+  return help && Object.hasOwn(help, name) ? help[name] : undefined;
+}
 const functions = {
   group: ['"${1:name}"', 'Create a declared group. Setup only.'],
   user: ['"${1:name}"', 'Create a declared user. Setup only.'],
@@ -70,7 +94,9 @@ function scan(text) {
       while (tokens[j]?.value.startsWith('"')) { labels.unshift(tokens[j].value.slice(1, -1)); j--; }
       const word = tokens[j]?.value;
       const isBlock = /^[A-Za-z_][\w-]*$/.test(word || '') && tokens[j - 1]?.value !== '=';
-      const type = isBlock ? word : (i === 0 ? 'root' : 'object');
+      const isProxmoxNetwork = stack.at(-1)?.type === 'proxmox' &&
+        tokens[i - 1]?.value === '=' && tokens[i - 2]?.value === 'network';
+      const type = isBlock ? word : (isProxmoxNetwork ? 'proxmoxNetwork' : (i === 0 ? 'root' : 'object'));
       const symbol = isBlock ? {type, label: labels.join(' '), start: tokens[j].start, end: text.length} : undefined;
       if (symbol) symbols.push(symbol);
       stack.push({type, symbol});
@@ -90,10 +116,11 @@ function suggestions(text) {
     result.push({name, kind: 'block', insert: name + (labelled.has(name) ? ' "${1:name}"' : '') + ' {\n\t$0\n}', detail: name + ' block'});
   }
   for (const [name, value] of Object.entries(fields[state.context] || {})) {
-    result.push({name, kind: 'field', insert: name + ' = ${1:' + value.replaceAll('}', '\\}') + '}', detail: name + ' in ' + state.context});
+    const detail = helpFor(state.context, name) || name + ' in ' + (state.context === 'proxmoxNetwork' ? 'Proxmox network' : state.context);
+    result.push({name, kind: 'field', insert: name + ' = ${1:' + value.replaceAll('}', '\\}') + '}', detail});
   }
   // Expressions are offered after an assignment or within a list, never at root.
-  if (/=[^\n]*$/.test(text) || state.context === 'task' || state.context === 'snippet' || state.context === 'object') {
+  if (/=[^\n]*$/.test(text) || ['task', 'snippet', 'object', 'proxmoxNetwork'].includes(state.context)) {
     for (const [name, [args, detail]] of Object.entries(functions)) {
       result.push({name, kind: 'function', insert: name + '(' + args + ')', detail});
     }
@@ -104,4 +131,4 @@ function suggestions(text) {
   return result;
 }
 
-module.exports = {scan, suggestions, fields, functions};
+module.exports = {scan, suggestions, fields, functions, helpFor};
