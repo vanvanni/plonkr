@@ -7,7 +7,25 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
+
+// ReadTextFile reads controller text with the same safety limits as credential
+// files. Relative paths are confined to base; absolute paths are allowed.
+// Contents, including trailing newlines, are preserved.
+func ReadTextFile(base, path string) (string, error) {
+	data, err := readCredential(base, path)
+	if err != nil {
+		return "", fmt.Errorf("read_file() target is missing or unsafe (requires a regular UTF-8 file of at most 64 KiB)")
+	}
+	defer clear(data)
+	text := string(data)
+	if !norm.NFC.IsNormalString(text) {
+		return "", fmt.Errorf("read_file() text must be NFC-normalized")
+	}
+	return text, nil
+}
 
 func protectedPath(path string) bool {
 	for _, part := range strings.FieldsFunc(strings.ToLower(path), func(r rune) bool { return r == '/' || r == '\\' }) {

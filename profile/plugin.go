@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/vanvanni/plonkr/plonkfile"
 	"github.com/vanvanni/plonkr/plugin"
 	"github.com/vanvanni/plonkr/secret"
 	"github.com/zclconf/go-cty/cty"
@@ -126,15 +127,28 @@ func (p *Program) checkPlugins() error {
 				}
 				invalidCall := false
 				hclsyntax.VisitAll(attr.Expr, func(n hclsyntax.Node) hcl.Diagnostics {
-					if call, ok := n.(*hclsyntax.FunctionCallExpr); ok && call.Name != "shellquote" {
+					if call, ok := n.(*hclsyntax.FunctionCallExpr); ok && call.Name != "shellquote" && call.Name != "read_file" {
 						invalidCall = true
 					}
 					return nil
 				})
 				if invalidCall {
-					return fmt.Errorf("%s: plugin attributes permit only shellquote()", attr.Range())
+					return fmt.Errorf("%s: plugin attributes permit only shellquote() and read_file()", attr.Range())
 				}
-				if err := p.checkExpression(nil, attr.Expr, p.variableContext(unknownArguments(doc.arguments)), nil); err != nil {
+				ctx := p.pluginContext(unknownArguments(doc.arguments), nil)
+				unknown := map[string]cty.Value{}
+				for name := range p.variableNames {
+					unknown[name] = cty.DynamicVal
+				}
+				object, err := plonkfile.Object(unknown)
+				if err != nil {
+					return err
+				}
+				ctx.Variables["plonk"] = object
+				if err := p.checkExpression(nil, attr.Expr, ctx, nil); err != nil {
+					return fmt.Errorf("%s: invalid plugin attribute %s", attr.Range(), a.Name)
+				}
+				if _, diags := attr.Expr.Value(ctx); diags.HasErrors() {
 					return fmt.Errorf("%s: invalid plugin attribute %s", attr.Range(), a.Name)
 				}
 			}
@@ -199,7 +213,7 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 				attrs = entry.action.Attributes
 			}
 			for n, a := range b.Body.Attributes {
-				v, diags := a.Expr.Value(p.variableContext(argumentContext(bindings[file].AsValueMap())))
+				v, diags := a.Expr.Value(p.pluginContext(argumentContext(bindings[file].AsValueMap()), nil))
 				if !diags.HasErrors() {
 					registerSecret(plan.Secrets, attrs, n, v)
 				}
@@ -246,7 +260,7 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 			}
 			spec, _ := p.plugins.Get(name)
 			for n, a := range b.Body.Attributes {
-				v, diags := a.Expr.Value(p.variableContext(argumentContext(bindings[file].AsValueMap())))
+				v, diags := a.Expr.Value(p.pluginContext(argumentContext(bindings[file].AsValueMap()), plan.Secrets))
 				if diags.HasErrors() || !v.IsWhollyKnown() || v.IsNull() {
 					return fmt.Errorf("%s: invalid plugin %s setting %s", a.Range(), name, n)
 				}
@@ -314,7 +328,7 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 				if n == "action" || n == "ensure" {
 					continue
 				}
-				v, diags := a.Expr.Value(p.variableContext(argumentContext(bindings[entry.file].AsValueMap())))
+				v, diags := a.Expr.Value(p.pluginContext(argumentContext(bindings[entry.file].AsValueMap()), plan.Secrets))
 				if diags.HasErrors() || !v.IsWhollyKnown() || v.IsNull() {
 					return fmt.Errorf("%s: invalid plugin attribute %s", a.Range(), n)
 				}

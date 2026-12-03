@@ -2,7 +2,7 @@
   "name": "plonkr",
   "displayName": "Plonkr",
   "description": "Plonkr profiles, snippets and .plonkr variables: highlighting, completion and formatting.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "publisher": "vanvanni",
   "license": "GPL-3.0-only",
   "engines": {

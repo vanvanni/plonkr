@@ -30,6 +30,14 @@ async function run() {
   const tagHover = await vscode.commands.executeCommand('vscode.executeHoverProvider', lxc.uri, new vscode.Position(4, 5));
   assert.ok(tagHover.some(hint => hint.contents.some(content =>
     (typeof content === 'string' ? content : content.value)?.includes('VLAN tag'))));
+  const fileDoc = await vscode.workspace.openTextDocument({
+    language: 'plonkr', content: 'proxmox "web" {\n  public_keys = [read_file("missing.pub")]\n}'
+  });
+  const fileItems = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', fileDoc.uri, new vscode.Position(1, 17));
+  assert.ok(fileItems.items.some(item => item.label === 'read_file'));
+  const fileHover = await vscode.commands.executeCommand('vscode.executeHoverProvider', fileDoc.uri, new vscode.Position(1, 20));
+  assert.ok(fileHover.some(hint => hint.contents.some(content =>
+    (typeof content === 'string' ? content : content.value)?.includes('controller UTF-8 text'))));
   const input = 'name="Machine"\ntasks {\ntask "Inspect" {\nscript=["id"]\n}\n}\n';
   const formattingDoc = await vscode.workspace.openTextDocument(vscode.Uri.parse('untitled:formatter-smoke.pnk'));
   assert.equal(formattingDoc.languageId, 'plonkr', '.pnk must automatically select Plonkr');
