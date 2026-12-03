@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,7 @@ func TestSSHConnectArgumentsAndIncludes(t *testing.T) {
 arguments {
  argument "host" { type = string }
 }
+
 configuration { users = [{name = "app"}] }
 tasks {
  task "Connect" {
@@ -99,6 +101,73 @@ tasks {
 	}
 	if _, err := p.Bind(map[string]cty.Value{"host": cty.StringVal("bad host")}); err == nil {
 		t.Fatal("accepted invalid bound host")
+	}
+}
+
+func TestSSHConnectDefersIncludedTasks(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, dir, "base.pnk", `configuration { groups = [{name = "app"}] }
+tasks {
+ task "Install" {
+  order = 0
+  script = ["apt-get update"]
+  lock { exists = ["/tmp/installed"] }
+ }
+}`)
+	writeFixture(t, dir, "left.hcl", "include = [\"base\"]\n"+oneTask("Left"))
+	writeFixture(t, dir, "right.hcl", `include = ["base"]
+tasks {
+ task "Included controller work" {
+  order = 0
+  setup = [log("included")]
+ }
+}`)
+	source := `include = ["left", "right"]
+configuration { timezone = "UTC" }
+tasks {
+ task "Prepare machine" {
+  order = 10
+  setup = [log("prepare")]
+ }
+ task "Connect" {
+  order = 20
+  ssh_connect { host = "web" }
+ }
+ task "Root work" {
+  order = 30
+  script = ["id"]
+ }
+}`
+	plan, err := ParseWithBase([]byte(source), dir+"/root.pnk", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Prepare machine", "Connect", "Configuration", "Configuration", "Install", "Left", "Included controller work", "Root work"}
+	if got := taskNames(plan); !slices.Equal(got, want) {
+		t.Fatalf("tasks = %v, want %v", got, want)
+	}
+	if plan.Tasks[2].Source != "base" || plan.Tasks[3].Source != "" ||
+		plan.Tasks[4].Source != "base" || plan.Tasks[5].Source != "left" || plan.Tasks[6].Source != "right" {
+		t.Fatalf("include provenance lost: %+v", plan.Tasks)
+	}
+	if plan.Tasks[4].Lock.IsZero() {
+		t.Fatal("included lock lost")
+	}
+	if err := plan.ValidateConnection(nil, map[string]bool{"Connect": true}); err == nil {
+		t.Fatal("accepted bypassed connection with included SSH work")
+	}
+	// Bypassing an include must not move any work ahead of connection.
+	if err := plan.ValidateConnection(nil, map[string]bool{"Install": true}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSSHConnectMustBeInSelectedProfile(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, dir, "connect.hcl", taskSource("Connect", "order = 0\nssh_connect { host = \"web\" }"))
+	_, err := ParseWithBase([]byte(`include = ["connect"]`), dir+"/root.hcl", dir)
+	if err == nil || !strings.Contains(err.Error(), "ssh_connect must be in the selected profile") {
+		t.Fatalf("included connection: %v", err)
 	}
 }
 

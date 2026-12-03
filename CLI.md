@@ -1,4 +1,4 @@
-# Plonkr CLI (`plonk`) — v2026.12.0-beta.7
+# Plonkr CLI (`plonk`) — v2026.12.0-beta.8
 
 This guide covers the `plonk` command in detail: commands and options, profile
 syntax beyond the basics, execution behavior and edge cases. The
@@ -257,11 +257,15 @@ Verify identities before using `StrictHostKeyChecking accept-new` for trusted
 new lab addresses or removing a verified stale key with `ssh-keygen -R HOST`.
 Plonkr preserves the existing host-key policy.
 
-Only one `ssh_connect` is allowed per expanded run. Its task cannot contain
-setup, script or a lock. Controller waits, logs and plugin calls may precede
-it; SSH work and locks before it are validation errors. All automatic
-Configuration tasks, including included profiles' configuration, run immediately
-after connection. Subsequent SSH operations and locks use the selected target.
+Only one `ssh_connect` is allowed per expanded run, in the selected profile.
+Its task cannot contain setup, script or a lock. That profile's controller
+waits, logs and plugin calls may precede it; SSH work and locks before it are
+validation errors. After connection, all automatic Configuration tasks run,
+then every included profile's tasks, then the selected profile's remaining
+tasks. Includes retain their depth-first, listed order and run once; `order`
+sorts tasks within each profile. Put machine creation and connection in the
+selected profile, and shared machine configuration in includes. Subsequent
+SSH operations and locks use the selected target.
 Bypassing the connection while SSH work is enabled fails before external work.
 If HOST is also supplied, the explicit block selects the target; HOST is not
 used before it. Existing HOST-based profiles without this block keep their
@@ -530,7 +534,7 @@ connection retains the user's normal OpenSSH policy.
 
 These behaviors are decided, documented here and pinned by tests (`profile/edge_test.go`, `cmd/e2e_test.go`, `provision/edge_test.go` and the property test in `runner/property_test.go`).
 
-- **Includes merge once.** A profile reached by several include paths (a shared base included by two parents) is merged where it is first reached, depth first in listed order, and counts once against the step limit. Listing the same profile twice in one `include` list is a validation error. Locked tasks in a shared profile are therefore valid.
+- **Includes merge once.** A profile reached by several include paths (a shared base included by two parents) is merged where it is first reached, depth first in listed order, and counts once against the step limit. With `ssh_connect`, included tasks run after connection and automatic Configuration tasks, before the selected profile's remaining tasks. Listing the same profile twice in one `include` list is a validation error. Locked tasks in a shared profile are therefore valid.
 - **Reserved flag names.** `flag("NAME", ...)` rejects the built-in option names `help`, `tty`, `dry-run`, `no-tui`, `profiles-dir`, `bypass`, `version`, `auto-approve`, `force` and `arg` when the profile loads. A test compares this list with the options `plonk run --help` shows, so a new built-in option cannot be added without reserving it.
 - **`key` is for SSH URLs only.** A repository with an `https://` URL and a `key` is rejected at load time instead of copying a private key that is never used.
 - **Task names.** Names need not be unique, except that locked tasks must be (state is keyed by name). `--bypass NAME` bypasses every task with that exact, case-sensitive name.

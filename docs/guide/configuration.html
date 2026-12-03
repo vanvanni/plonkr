@@ -69,8 +69,11 @@
 <p>The phase boundary is enforced when the profile loads: <code>group()</code>, <code>user()</code>, <code>repo()</code> and <code>unit()</code> belong in <code>setup</code>, and shell strings and <code>run()</code> snippet calls belong in <code>script</code>. <code>flag()</code>, <code>log()</code> and <code>wait()</code> work in both. Each shell string runs in its own remote shell, so a <code>cd</code> does not carry over to the next one.</p>
 <p>A task can also be skipped: set <code>bypass = true</code>, pass <code>--bypass "NAME"</code> for one run, or add a <a href="reference.html#lock">lock</a> so it is bypassed once the target already matches.</p>
 <h2 id="ordering">Ordering</h2>
-<p>A run executes in this order:</p>
+<p>With an existing HOST and no explicit connection task, a run executes in this order:</p>
 <ol><li>The Configuration tasks of included profiles, then this profile's own Configuration task.</li><li>Tasks of included profiles, in their own order.</li><li>This profile's tasks, in ascending <code>order</code>.</li></ol>
+<p>With <code>ssh_connect</code>, put machine creation and the connection task in the selected profile. The order becomes:</p>
+<ol><li>The selected profile's controller tasks before <code>ssh_connect</code>, then the connection itself.</li><li>All automatic Configuration tasks.</li><li>Tasks from included profiles, in their existing depth-first, listed order, once per profile.</li><li>The selected profile's remaining tasks.</li></ol>
+<p>Included profiles always run after the explicit connection. A connection declared inside an included profile is rejected. Task <code>order</code> values sort within each profile, not across profiles.</p>
 <p>Within a task, setup comes before script. Work runs one step at a time and stops at the first failure, so a script never runs after its task's setup failed. See <a href="execution.html">execution and results</a> for what happens next, and <a href="reference.html#include">includes</a> for how shared profiles merge.</p></main>
 <aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">Configuration and tasks</a>
 <a href="#creation">Automatic and explicit creation</a>

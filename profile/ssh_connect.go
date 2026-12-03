@@ -94,11 +94,12 @@ func decodeSSHConnect(block *hcl.Block) (Step, error) {
 
 var pluginNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
 
-// arrangeConnection moves every included baseline behind the explicit connection.
+// arrangeConnection moves baselines and included tasks behind the connection.
 // Without a connection block the existing HOST-based ordering stays unchanged.
 func (p *Plan) arrangeConnection() error {
 	connection := -1
 	baselines := []Task{}
+	includes := []Task{}
 	ordered := []Task{}
 	for _, task := range p.Tasks {
 		if task.Baseline {
@@ -110,8 +111,15 @@ func (p *Plan) arrangeConnection() error {
 				if connection >= 0 {
 					return fmt.Errorf("only one ssh_connect is allowed per run")
 				}
+				if task.Source != "" {
+					return fmt.Errorf("ssh_connect must be in the selected profile; included profiles run after connection")
+				}
 				connection = len(ordered)
 			}
+		}
+		if task.Source != "" {
+			includes = append(includes, task)
+			continue
 		}
 		ordered = append(ordered, task)
 	}
@@ -125,6 +133,7 @@ func (p *Plan) arrangeConnection() error {
 	}
 	tasks := append([]Task{}, ordered[:connection+1]...)
 	tasks = append(tasks, baselines...)
+	tasks = append(tasks, includes...)
 	p.Tasks = append(tasks, ordered[connection+1:]...)
 	return nil
 }
