@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -108,5 +109,52 @@ func TestTrustedCATLSDoesNotPrompt(t *testing.T) {
 	ctx := plugin.WithTLSApproval(t.Context(), func(context.Context, string, string) error { t.Fatal("trusted certificate prompted"); return nil })
 	if err := c.request(ctx, "GET", "/nodes", nil, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInsecureTLS(t *testing.T) {
+	var requests atomic.Int32
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Header.Get("Authorization") != "PVEAPIToken=plonkr@pve!deploy=test-secret" {
+			t.Error("missing API token")
+		}
+		io.WriteString(w, `{"data":null}`)
+	}))
+	defer s.Close()
+	for _, tc := range []struct {
+		settings               string
+		configureOK, requestOK bool
+	}{
+		{"insecure = true", true, true},
+		{"insecure = false", true, false},
+		{"insecure = \"true\"", false, false},
+		{"insecure = null", false, false},
+		{"insecure = true\ntls_fingerprint = \"" + strings.Repeat("00", 32) + "\"", false, false},
+	} {
+		d, err := plugintest.Decode(fmt.Sprintf("endpoint = %q\ntoken_id = \"plonkr@pve!deploy\"\ntoken_secret = \"test-secret\"\n%s\n", s.URL, tc.settings), "proxmox", Plugin().Settings, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := configure(d)
+		if (err == nil) != tc.configureOK {
+			t.Fatalf("%s: %v", tc.settings, err)
+		}
+		if err != nil {
+			continue
+		}
+		ctx := plugin.WithTLSApproval(t.Context(), func(context.Context, string, string) error { t.Fatal("unexpected trust prompt"); return nil })
+		// For the secure case, absence of an approver must reject the server.
+		if !tc.requestOK {
+			ctx = t.Context()
+		}
+		err = c.request(ctx, "GET", "/nodes", nil, nil)
+		c.http.CloseIdleConnections()
+		if (err == nil) != tc.requestOK {
+			t.Fatalf("%s: %v", tc.settings, err)
+		}
+	}
+	if requests.Load() != 1 {
+		t.Fatalf("requests=%d", requests.Load())
 	}
 }

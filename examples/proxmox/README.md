@@ -27,12 +27,17 @@ The API token needs permission to audit, allocate, configure and start the LXC
 and allocate space on its storage. See [the provider reference](../../CLI.md#proxmox-lxc).
 For a self-signed API certificate, set `tls_fingerprint` to a SHA-256 fingerprint
 verified through a trusted channel. Otherwise the system's trusted CAs are used.
-There is no skip-verification setting. CLI 2026.12.0-beta.9 also offers interactive
+CLI 2026.12.0-beta.10 adds `insecure = true` in the `plugin "proxmox"` block to
+disable certificate and hostname verification without a prompt. HTTPS remains
+encrypted, but server identity is not verified. It defaults to false and cannot
+be combined with `tls_fingerprint`.
+
+CLI 2026.12.0-beta.9 also offers interactive
 approval when system certificate verification fails: verify the displayed SHA-256
 fingerprint through a trusted channel, then answer the default-no prompt. Approval
 pins that certificate for this run before sending the API token; it does not edit
 your profile or system trust. A configured pin mismatch still fails. Unattended
-runs require a verified pin or CA trust; `--auto-approve` does not approve server
+runs require a verified pin, CA trust or explicit `insecure = true`; `--auto-approve` does not approve server
 identity. API dry runs can prompt too, because they read Proxmox.
 
 From your setup directory:
