@@ -570,7 +570,11 @@ func TestFingerprintAndRedirect(t *testing.T) {
 		}
 		bad, err := configure(d)
 		if err == nil {
-			err = bad.request(t.Context(), "GET", "/cluster/resources", nil, nil)
+			ctx := plugin.WithTLSApproval(t.Context(), func(context.Context, string, string) error {
+				t.Fatal("explicit certificate pin offered an override")
+				return nil
+			})
+			err = bad.request(ctx, "GET", "/cluster/resources", nil, nil)
 			bad.http.CloseIdleConnections()
 		}
 		if err == nil {
