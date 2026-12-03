@@ -44,6 +44,18 @@ provide the private key matching `public_keys`; the provider sends only the
 public key to Proxmox. Unknown/changed SSH host keys follow Plonkr's existing
 approval policy. The controller must have a route to the container's address.
 
+With **2026.12.0-beta.7 or later**, you can read the public key from your controller
+instead of pasting it into the profile. Define `ssh_dir = "/home/alice/.ssh"`
+(Windows: `"C:/Users/alice/.ssh"`) in your private `.plonkr`, then use:
+
+```hcl
+public_keys = [read_file("${plonk.ssh_dir}/id_rsa.pub")]
+```
+
+Use the filename of your existing public key (for example `id_ed25519.pub`).
+`ssh_dir` is user-defined; HCL uses interpolation to join strings, not `+`.
+See [file-read rules](../../CLI.md#plugins-framework).
+
 To use a static address, replace the network object:
 
 ```hcl
