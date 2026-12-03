@@ -39,12 +39,16 @@ func configure(d *plugin.Decoder) (*client, error) {
 	id := d.String("token_id")
 	token := d.Secret("token_secret")
 	fingerprint := d.OptionalString("tls_fingerprint", "")
+	insecure := d.Bool("insecure", false)
 	timeout, err := time.ParseDuration(d.OptionalString("timeout", "10m"))
 	if err != nil || timeout < time.Second || timeout > time.Hour {
 		return nil, errors.New("timeout must be a duration between 1s and 1h")
 	}
 	if err := d.Err(); err != nil {
 		return nil, err
+	}
+	if insecure && fingerprint != "" {
+		return nil, errors.New("insecure and tls_fingerprint cannot be used together")
 	}
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
@@ -60,7 +64,8 @@ func configure(d *plugin.Decoder) (*client, error) {
 		return nil, errors.New("invalid token_id or token_secret")
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	// An explicit insecure setting disables certificate and hostname verification.
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: insecure}
 	if fingerprint != "" {
 		pin, err := hex.DecodeString(strings.ReplaceAll(fingerprint, ":", ""))
 		if err != nil || len(pin) != sha256.Size {
