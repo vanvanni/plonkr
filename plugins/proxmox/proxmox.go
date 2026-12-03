@@ -48,7 +48,7 @@ func Plugin() plugin.Plugin {
 		Settings: []plugin.Attribute{
 			{Name: "endpoint", Required: true}, {Name: "token_id", Required: true},
 			{Name: "token_secret", Required: true, Sensitive: true},
-			{Name: "tls_fingerprint"}, {Name: "timeout"},
+			{Name: "tls_fingerprint"}, {Name: "insecure"}, {Name: "timeout"},
 		},
 		Configure: configure,
 		Close:     func(c *client) error { c.http.CloseIdleConnections(); c.token.Clear(); return nil },

@@ -40,7 +40,7 @@
 <main class="article" id="main"><p class="kicker">docs / beta — no stable release yet</p><h1 id="overview">Machine setup with Plonkr</h1>
 <p class="lead">Prepare a machine you already have, using a profile that describes its setup.</p><p><strong>Plonkr</strong> is the product; <code>plonk</code> is the command. It configures existing containers, VMs and bare metal that you can reach over SSH. Creating the machine stays with your existing tools.</p>
 <h2 id="status">Read this first</h2>
-<div class="notice"><p><strong>Beta — no stable release yet:</strong> these pages describe <code>2026.12.0-beta.9</code>. The profile format and commands work as documented, but interfaces may still change before the first stable release. Check the release notes when you upgrade.</p></div><p>Plonkr runs through your local OpenSSH client and needs no agent on the target. Managed operations target Linux, and unit installation needs systemd. The full real-SSH acceptance suite runs on Ubuntu 24.04 from a Linux controller. The Proxmox provider has a focused Windows/OpenSSH live check against Ubuntu 26.04; the full native Windows SSH suite and Linux arm64 runtime remain unverified.</p>
+<div class="notice"><p><strong>Beta — no stable release yet:</strong> these pages describe <code>2026.12.0-beta.10</code>. The profile format and commands work as documented, but interfaces may still change before the first stable release. Check the release notes when you upgrade.</p></div><p>Plonkr runs through your local OpenSSH client and needs no agent on the target. Managed operations target Linux, and unit installation needs systemd. The full real-SSH acceptance suite runs on Ubuntu 24.04 from a Linux controller. The Proxmox provider has a focused Windows/OpenSSH live check against Ubuntu 26.04; the full native Windows SSH suite and Linux arm64 runtime remain unverified.</p>
 <h2 id="workflow">The workflow</h2>
 <ol><li>Create your target machine and make sure <code>ssh HOST</code> works.</li><li>Describe users, groups, repositories, units and ordered tasks in a <a href="profiles.html">profile</a>.</li><li>Check it offline with <code>plonk validate PROFILE</code>, then preview the expanded plan with <code>plonk run HOST PROFILE --dry-run</code>.</li><li>Apply it with <code>plonk run HOST PROFILE</code> and read the results on screen or in the saved run log.</li></ol>
 <pre><code class="language-sh">plonk validate web
@@ -58,12 +58,12 @@ plonk run my-host web</code></pre>
 <p>Both scripts download the release archive, check it against the release's <code>SHA256SUMS</code> and install only <code>plonk</code>. Nothing else on the machine changes. Linux installs to <code>/usr/local/bin</code> as root and to <code>~/.local/bin</code> otherwise. Windows installs to <code>%LOCALAPPDATA%\Programs\plonk</code> for the current user, without administrator rights, and adds that folder to your user <code>PATH</code>. Read the scripts first if you like: <a href="../install.sh">install.sh</a> and <a href="../install.ps1">install.ps1</a>.</p>
 <p>Choose a version or folder, or remove Plonkr again:</p>
 <pre><code># Linux
-curl -fsSL https://plonkr.dev/install.sh | sh -s -- --version 2026.12.0-beta.9
+curl -fsSL https://plonkr.dev/install.sh | sh -s -- --version 2026.12.0-beta.10
 curl -fsSL https://plonkr.dev/install.sh | sh -s -- --dir ~/bin
 curl -fsSL https://plonkr.dev/install.sh | sh -s -- --uninstall
 
 # Windows (PowerShell)
-$env:PLONK_VERSION = '2026.12.0-beta.9'; irm https://plonkr.dev/install.ps1 | iex
+$env:PLONK_VERSION = '2026.12.0-beta.10'; irm https://plonkr.dev/install.ps1 | iex
 $env:PLONK_INSTALL_DIR = 'D:\Tools\plonk'; irm https://plonkr.dev/install.ps1 | iex
 $env:PLONK_UNINSTALL = '1'; irm https://plonkr.dev/install.ps1 | iex</code></pre>
 <p>Check the result with <code>plonk version</code>. To build from source instead, see the <a href="https://github.com/vanvanni/plonkr#build-from-source">repository README</a>.</p>

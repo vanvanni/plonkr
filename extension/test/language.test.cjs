@@ -5,6 +5,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {scan, suggestions} = require('../language.cjs');
 
+test('completes opt-in Proxmox certificate bypass with a secure default', () => {
+  const entry = suggestions('plugin "proxmox" {\n').find(x => x.name === 'insecure');
+  assert.ok(entry);
+  assert.equal(entry.insert, 'insecure = ${1:false}');
+  const {helpFor} = require('../language.cjs');
+  assert.match(helpFor('plugin', 'insecure'), /cannot be combined with tls_fingerprint/);
+});
+
 test('completes the actual enclosing block in incomplete profiles', () => {
   for (const [source, wanted, absent] of [
     ['', 'configuration', 'order'],
