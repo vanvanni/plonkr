@@ -957,6 +957,7 @@ tasks {
         run("ssh", alias, "true", expected=255)
         identity_env = dict(self.env, PLONK_PROFILES_DIR=str(identity_root))
         (identity_root / ".plonkr").write_text("ssh_dir = " + quote(identity_root) + "\n")
+        (identity_root / ".plonkr").chmod(0o600)
         profile = ('tasks {\n task "Connect" {\n order = 0\n ssh_connect {\n'
                    ' host = ' + quote(alias) + '\n timeout = "1s"\n'
                    ' identity_file = "${plonk.ssh_dir}/key with spaces"\n }\n }\n'
