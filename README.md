@@ -37,6 +37,7 @@ Plonkr automates the setup work that comes after creating a machine. Describe us
 - Combine managed setup operations with ordered shell scripts and reusable snippets.
 - Collect and validate profile arguments before connecting, then forward them explicitly to snippets.
 - Group local `.plonkr` values and reference scalars as `plonk.proxmox.secret`, including same-file aliases and forward references (beta.4+).
+- Unreleased source: use `.plonkr` scalar references throughout profile values, including accounts, repositories, task controls, includes and commands; see [value binding and limits](CLI.md#variables-file).
 - Clone repositories as the intended user using an existing local deploy-key file, copied byte-for-byte.
 - Render and install systemd units and configure the target timezone.
 - Preview a plan before connecting, enable profile-defined flags, or bypass selected tasks.

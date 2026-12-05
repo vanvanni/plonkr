@@ -118,7 +118,13 @@ func (l *profileLoader) expandSnippet(name string, stack []string, supplied map[
 	if err != nil {
 		return compiledSnippet{}, fmt.Errorf("snippet %q: %w", name, err)
 	}
-	expr := scopedExpression{Expression: definition.expression, context: argumentContext(values)}
+	ctx := l.program.variableContext(argumentContext(values))
+	if len(l.program.preparationNames) > 0 {
+		eval := ctx.NewChild()
+		eval.Functions = scriptContext.Functions
+		recordExpressionSecrets(l.secrets, definition.expression.(hclsyntax.Expression), eval)
+	}
+	expr := scopedExpression{Expression: definition.expression, context: ctx}
 	value, diagnostics := expr.Value(scriptContext)
 	if diagnostics.HasErrors() {
 		return compiledSnippet{}, diagnostics

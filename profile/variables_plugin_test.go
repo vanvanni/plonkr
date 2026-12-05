@@ -9,6 +9,49 @@ import (
 	"github.com/zclconf/go-cty/cty"
 )
 
+func TestPlonkPluginActionIdentityAndInvocation(t *testing.T) {
+	state := &fakeState{}
+	values := map[string]cty.Value{
+		"action": cty.StringVal("ping"), "identity": cty.StringVal("private-identity"),
+		"target": cty.StringVal("active"), "token": cty.StringVal("private-token"),
+		"value": cty.StringVal("private-value"),
+	}
+	source := []byte(`plugin "fake" {
+ endpoint="https://example.test"
+ token=plonk.token
+}
+fake "active" {
+ action=plonk.action
+ identity=plonk.identity
+ value=plonk.value
+}
+tasks {
+ task "Create" {
+  order=10
+  setup=[fake(plonk.target)]
+ }
+}`)
+	p, err := profile.PrepareWithVariables(source, "test.hcl", t.TempDir(), values, fakeSet(t, state))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.configure != 0 {
+		t.Fatal("preparation configured a provider")
+	}
+	plan, err := p.BindVariables(nil, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.ClosePlugins()
+	definition := plan.Definitions["fake"]["active"]
+	if definition.Action != "ping" || definition.Value != "private-value" || state.connect != 0 {
+		t.Fatal("action, identity or invocation binding failed")
+	}
+	if plan.Secrets.Text("private-identity private-value") != "[sensitive] [sensitive]" {
+		t.Fatal("plugin values were not masked")
+	}
+}
+
 func TestPlonkPluginBindingAndUnusedCredentials(t *testing.T) {
 	source := `plugin "fake" {
  endpoint=plonk.endpoint

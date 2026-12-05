@@ -13,6 +13,7 @@ import (
 	"github.com/vanvanni/plonkr/plugins"
 	"github.com/vanvanni/plonkr/profile"
 	"github.com/vanvanni/plonkr/ui"
+	"github.com/zclconf/go-cty/cty"
 )
 
 const maxProfileFileSize = 1 << 20
@@ -25,15 +26,33 @@ func newValidateCmd() *cobra.Command {
 		Use:   "validate PROFILE",
 		Short: "Validate a profile and print its expanded plan",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (result error) {
 			flagChanged := cmd.Flags().Changed("profiles-dir")
 			if flagChanged && strings.TrimSpace(profilesDir) == "" {
 				return errors.New("--profiles-dir must not be empty")
 			}
-			program, err := loadProgramRef(args[0], profilesDir, flagChanged)
+			program, err := loadProgramVariables(
+				cmd.Context(),
+				args[0],
+				profilesDir,
+				flagChanged,
+				plonkFiles,
+				true,
+				cmd.OutOrStdout(),
+			)
 			if err != nil {
 				return err
 			}
+			if program == nil {
+				return nil
+			}
+			r := program.Redactor()
+			defer r.Clear()
+			defer func() {
+				if result != nil {
+					result = redactedError{error: result, text: r.Text(result.Error())}
+				}
+			}()
 			values, err := parseArgumentOptions(program, arguments)
 			if err != nil {
 				return err
@@ -73,7 +92,13 @@ func loadProfileRef(ref, profilesDir string, explicitDir bool) (*profile.Plan, e
 	return program.Bind(nil)
 }
 
-func loadProgramRef(ref, profilesDir string, explicitDir bool) (*profile.Program, error) {
+func loadProgramRef(
+	ref, profilesDir string, explicitDir bool, bindings ...map[string]cty.Value,
+) (*profile.Program, error) {
+	var values map[string]cty.Value
+	if len(bindings) > 0 {
+		values = bindings[0]
+	}
 	if explicitDir {
 		base, err := filepath.Abs(profilesDir)
 		if err != nil {
@@ -87,28 +112,32 @@ func loadProgramRef(ref, profilesDir string, explicitDir bool) (*profile.Program
 			return nil, fmt.Errorf("profiles directory %q is not a directory", base)
 		}
 		if isExplicitPath(ref) {
-			return prepareProfileFile(ref, base)
+			return prepareProfileFile(ref, base, values)
 		}
-		return profile.PrepareProfile(ref, base, plugins.All())
+		return profile.PrepareProfileWithVariables(ref, base, values, plugins.All())
 	}
 
 	if isExplicitPath(ref) {
-		return prepareProfileFile(ref, filepath.Dir(ref))
+		return prepareProfileFile(ref, filepath.Dir(ref), values)
 	}
 
 	base, err := profile.DefaultProfilesDir()
 	if err != nil {
 		return nil, err
 	}
-	return profile.PrepareProfile(ref, base, plugins.All())
+	return profile.PrepareProfileWithVariables(ref, base, values, plugins.All())
 }
 
-func prepareProfileFile(path, base string) (*profile.Program, error) {
+func prepareProfileFile(path, base string, bindings ...map[string]cty.Value) (*profile.Program, error) {
+	var values map[string]cty.Value
+	if len(bindings) > 0 {
+		values = bindings[0]
+	}
 	source, err := readRegularProfile(path)
 	if err != nil {
 		return nil, err
 	}
-	return profile.Prepare(source, path, base, plugins.All())
+	return profile.PrepareWithVariables(source, path, base, values, plugins.All())
 }
 
 func isExplicitPath(ref string) bool {
