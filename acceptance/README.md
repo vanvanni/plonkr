@@ -1,6 +1,6 @@
 # Opt-in Multipass acceptance suite
 
-The unreleased profile-values group exercises `.plonkr` values in graph discovery,
+The beta.12 profile-values group exercises `.plonkr` values in graph discovery,
 typed account/GID fields, includes, snippets, argument defaults, flags, locks and
 commands. It checks real SSH execution, output/journal masking and process argv
 while an interpolated command is running. Protected-command shell tests also
