@@ -320,7 +320,7 @@ run-wide names per provider, while shared includes are still loaded once.
 Arguments may supply non-static attributes. Inline sensitive string attributes
 are hidden in plans, diffs, errors and journals. Uncalled definitions are checked
 structurally but not decoded. Beta.6 introduced variables in plugin settings
-and unit vars; beta.11 added `ssh_connect.identity_file`. The unreleased source
+and unit vars; beta.11 added `ssh_connect.identity_file`. Beta.12
 extends `plonk.NAME` references to all profile value expressions; see below.
 
 **Added in 2026.12.0-beta.7:** plugin settings and non-static definition attributes also
@@ -674,7 +674,7 @@ the root or select another root with the existing `--profiles-dir` option.
 
 Inside a task's `script` list or a snippet's `commands`, use
 `script("inspect.sh")`. The filename is relative to `scripts_dir`;
-the unreleased source also accepts a `.plonkr` reference such as `script(plonk.inspect_script)`.
+beta.12 also accepts a `.plonkr` reference such as `script(plonk.inspect_script)`.
 nested paths are allowed. It expands to one remote shell command containing the
 file's bytes, with CRLF normalised to LF. Files must be regular, non-empty UTF-8,
 at most 1 MiB and contain no NUL. Scripts are read and checked during local
@@ -690,7 +690,7 @@ like inline commands. `script()` is not allowed in `setup`.
 ## Variables file
 
 Keep local values in an uncommitted `.plonkr` next to your profiles. Every value
-is treated as sensitive. **Unreleased source:** use `plonk.NAME` or
+is treated as sensitive. **Added in 2026.12.0-beta.12:** use `plonk.NAME` or
 `plonk.GROUP.NAME` in any profile value expression, including account fields,
 repositories, task order/bypass, locks, SSH settings, argument defaults and
 validation rules, include lists and arguments, asset directories, plugin
@@ -722,7 +722,7 @@ Values used outside plugin attributes, unit vars and `ssh_connect.identity_file`
 are resolved before graph discovery and argument/flag collection, even in
 disabled or bypassed work. Missing values stop execution before logs or SSH;
 validation/previews report unresolved discovery values without claiming a
-fully checked plan. These extensions require a build from the unreleased source;
+fully checked plan. These extensions require CLI 2026.12.0-beta.12 or newer;
 beta.11 still has the earlier location restrictions.
 
 `$PLONK_NAME` remains available for per-step shell environments. Each step
@@ -767,7 +767,7 @@ leaves; overriding a referenced source in a later file does not recompute aliase
 Files allow at most 1024 values and groups; the merged set allows 1024 scalar
 leaves. Empty groups contribute no values. Group objects cannot be used as values.
 Shell environment references use flat names: declare `proxmox_secret = plonk.proxmox.secret`
-in the same variables file, then use `$PLONK_PROXMOX_SECRET`. The unreleased
+in the same variables file, then use `$PLONK_PROXMOX_SECRET`. The beta.12
 profile interpolation also accepts grouped references directly, as in the
 example above. No automatic underscore mapping is performed. The variables
 file itself still permits no interpolation, computed references, labelled
