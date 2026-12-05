@@ -110,7 +110,7 @@ func (e *Executor) RecordLock(ctx context.Context, task profile.Task) error {
 		return err
 	}
 	var stderr bytes.Buffer
-	if err := e.SSH.ExecuteInput(ctx, asRoot(stateWriteScript(e.stateDir(), stateFileName(e.Plan.Name))), bytes.NewReader(raw), nil, &stderr); err != nil {
+	if err := e.transport().ExecuteInput(ctx, asRoot(stateWriteScript(e.stateDir(), stateFileName(e.Plan.Name))), bytes.NewReader(raw), nil, &stderr); err != nil {
 		return fmt.Errorf("write lock state: %w%s", err, remoteDetail(&stderr))
 	}
 	return nil
@@ -152,7 +152,7 @@ func (e *Executor) readLockState(ctx context.Context) (lockState, error) {
 		return lockState{}, errNoPlan
 	}
 	var stdout, stderr bytes.Buffer
-	if err := e.SSH.ExecuteInput(ctx, asRoot(stateReadScript(e.stateDir(), stateFileName(e.Plan.Name))), nil, &stdout, &stderr); err != nil {
+	if err := e.transport().ExecuteInput(ctx, asRoot(stateReadScript(e.stateDir(), stateFileName(e.Plan.Name))), nil, &stdout, &stderr); err != nil {
 		return lockState{}, fmt.Errorf("read lock state: %w%s", err, remoteDetail(&stderr))
 	}
 	return parseLockState(stdout.Bytes(), e.Plan.Name)

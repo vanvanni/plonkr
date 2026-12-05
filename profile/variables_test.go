@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,7 +11,7 @@ import (
 	"github.com/zclconf/go-cty/cty"
 )
 
-func TestPlonkStaticBoundaries(t *testing.T) {
+func TestPlonkValuesRequireResolutionBeforePreparation(t *testing.T) {
 	for _, source := range []string{
 		`name=plonk.password`,
 		`configuration { timezone=plonk.password }`,
@@ -19,11 +20,12 @@ func TestPlonkStaticBoundaries(t *testing.T) {
 		`tasks { task "a" { script=[run("a", {password=plonk.password})] } }`,
 		`tasks { task "a" { bypass=plonk.password } }`,
 		`tasks { task "a" { lock { eval=[plonk.password] } } }`,
-	} { // Keep blocks multiline so the rejection tests the namespace, not HCL layout.
+	} {
 		source = strings.ReplaceAll(source, " { ", " {\n")
 		source = strings.ReplaceAll(source, " }", "\n}")
 		_, err := Prepare([]byte(source), "test.hcl", t.TempDir())
-		if err == nil || !strings.Contains(err.Error(), "$PLONK_NAME") {
+		var pending *PreparationVariables
+		if !errors.As(err, &pending) || !reflect.DeepEqual(pending.Names, []string{"password"}) {
 			t.Errorf("%s: %v", source, err)
 		}
 	}

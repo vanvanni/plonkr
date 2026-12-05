@@ -44,13 +44,153 @@ func plonkNames(expr hcl.Expression) []string {
 	return slices.Sorted(maps.Keys(names))
 }
 
-func rejectPlonk(expr hcl.Expression) error {
-	for _, t := range expr.Variables() {
-		if t.RootName() == "plonk" {
-			return fmt.Errorf("%s: plonk variables cannot be used here; in commands use $PLONK_NAME instead", t.SourceRange())
+// PreparationVariables identifies missing values needed before graph discovery.
+// Base is the setup root used for ordinary .plonkr discovery.
+type PreparationVariables struct {
+	Names []string
+	Base  string
+}
+
+func (e *PreparationVariables) Error() string {
+	return "unresolved profile variables: " + strings.Join(e.Names, ", ")
+}
+
+type variableError struct {
+	error
+	text string
+}
+
+func (e variableError) Error() string { return e.text }
+func (e variableError) Unwrap() error { return e.error }
+
+func variableRedactor(values map[string]cty.Value) *secret.Redactor {
+	r := &secret.Redactor{}
+	for _, v := range values {
+		r.AddForms(secret.New(variableText(v)))
+	}
+	return r
+}
+
+// Redactor returns an owned mask for preparation errors, help and prompts.
+// The caller clears it after writing output.
+func (p *Program) Redactor() *secret.Redactor {
+	r := variableRedactor(p.variables)
+	p.addDerivedSecrets(r, nil)
+	return r
+}
+
+func addSensitiveValue(r *secret.Redactor, v cty.Value) {
+	if v == cty.NilVal || v.IsNull() || !v.IsKnown() {
+		return
+	}
+	switch {
+	case v.Type() == cty.String:
+		r.AddForms(secret.New(v.AsString()))
+	case v.Type() == actionType:
+		a := v.EncapsulatedValue().(*action)
+		for _, text := range []string{a.step.Text, a.step.Resource, a.flag, a.script} {
+			r.AddForms(secret.New(text))
+		}
+		for _, child := range a.children {
+			addSensitiveValue(r, child)
+		}
+		for _, value := range a.arguments {
+			addSensitiveValue(r, value)
+		}
+	case v.CanIterateElements():
+		for it := v.ElementIterator(); it.Next(); {
+			_, value := it.Element()
+			addSensitiveValue(r, value)
 		}
 	}
+}
+
+func recordExpressionSecrets(r *secret.Redactor, expr hclsyntax.Expression, ctx *hcl.EvalContext) {
+	if r == nil {
+		return
+	}
+	hclsyntax.VisitAll(expr, func(node hclsyntax.Node) hcl.Diagnostics {
+		if expression, ok := node.(hclsyntax.Expression); ok && len(expression.Variables()) > 0 {
+			if value, diags := expression.Value(ctx); !diags.HasErrors() {
+				addSensitiveValue(r, value)
+			}
+		}
+		return nil
+	})
+}
+
+func (p *Program) addDerivedSecrets(r *secret.Redactor, bindings map[string]cty.Value) {
+	var walk func(*hclsyntax.Body, *hcl.EvalContext)
+	walk = func(body *hclsyntax.Body, ctx *hcl.EvalContext) {
+		for _, attr := range body.Attributes {
+			if len(plonkNames(attr.Expr)) == 0 && len(p.preparationNames) == 0 {
+				continue
+			}
+			if len(attr.Expr.Variables()) == 0 {
+				continue
+			}
+			eval := ctx.NewChild()
+			switch attr.Name {
+			case "setup":
+				eval.Functions = p.phase(PhaseSetup).Functions
+			case "script", "commands":
+				eval.Functions = p.phase(PhaseScript).Functions
+			}
+			recordExpressionSecrets(r, attr.Expr, eval)
+		}
+		for _, block := range body.Blocks {
+			walk(block.Body, ctx)
+		}
+	}
+	for file, doc := range p.documents {
+		ctx := unknownArguments(doc.arguments)
+		if bound, ok := bindings[file]; ok {
+			ctx = argumentContext(bound.AsValueMap())
+		}
+		walk(doc.body, p.variableContext(ctx))
+	}
+}
+
+func (p *Program) requirePreparationVariables(expr hcl.Expression) error {
+	missing := []string{}
+	for _, name := range plonkNames(expr) {
+		p.variableNames[name] = true
+		p.preparationNames[name] = true
+		if _, ok := p.variables[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return &PreparationVariables{Names: missing, Base: p.base}
+	}
 	return nil
+}
+
+// Syntax wrappers preserve source ranges and variable provenance while allowing
+// early decoders (includes, defaults and asset paths) to evaluate plonk values.
+type variableExpression struct {
+	hclsyntax.Expression
+	program *Program
+}
+
+func (e variableExpression) Value(ctx *hcl.EvalContext) (cty.Value, hcl.Diagnostics) {
+	for current := ctx; current != nil; current = current.Parent() {
+		if _, ok := current.Variables["plonk"]; ok {
+			return e.Expression.Value(ctx)
+		}
+	}
+	return e.Expression.Value(e.program.variableContext(ctx))
+}
+
+func (p *Program) scopeVariables(body *hclsyntax.Body) {
+	for _, attr := range body.Attributes {
+		if len(plonkNames(attr.Expr)) > 0 {
+			attr.Expr = variableExpression{Expression: attr.Expr, program: p}
+		}
+	}
+	for _, block := range body.Blocks {
+		p.scopeVariables(block.Body)
+	}
 }
 
 func (p *Program) variableContext(ctx *hcl.EvalContext) *hcl.EvalContext {
@@ -104,6 +244,7 @@ func (p *Program) variableNeeds(plan *Plan, flags, bypass map[string]bool) ([]st
 			reports = append(reports, n+" -> "+destination)
 		}
 	}
+	add(slices.Sorted(maps.Keys(p.preparationNames)), "profile values")
 	for _, t := range plan.Tasks {
 		if t.Bypass || bypass[t.Name] {
 			continue
@@ -167,28 +308,26 @@ func (p *Program) BindVariables(args, values map[string]cty.Value, selection ...
 	}
 	copy := *p
 	copy.variables = maps.Clone(values)
+	if len(p.preparationNames) > 0 && !maps.EqualFunc(p.variables, values, cty.Value.RawEquals) {
+		prepared, err := PrepareWithVariables(p.source, p.entry, p.base, values, p.plugins)
+		if err != nil {
+			return nil, err
+		}
+		prepared.entryName = p.entryName
+		copy = *prepared
+	}
 	if len(selection) == 2 {
 		copy.selectedFlags = selection[0]
 		copy.selectedBypass = selection[1]
 	}
-	plan, err := copy.Bind(args)
-	if err != nil {
-		r := &secret.Redactor{}
-		defer r.Clear()
-		for _, v := range values {
-			r.AddForms(secret.New(variableText(v)))
-		}
-		return nil, fmt.Errorf("%s", r.Text(err.Error()))
-	}
-	plan.Variables = map[string]secret.Value{}
-	for n, v := range values {
-		plan.Variables[n] = secret.New(variableText(v))
-	}
-	return plan, nil
+	return copy.Bind(args)
 }
 
 // CheckVariables checks transport limits before keys, logs or SSH are touched.
 func (p *Plan) CheckVariables(flags, bypass map[string]bool, tty bool) error {
+	if tty && p.ProtectCommands {
+		return fmt.Errorf("profiles with interpolated .plonkr values cannot use --tty")
+	}
 	check := func(command, label string) error {
 		size := 0
 		names := EnvironmentNames(command)
@@ -258,18 +397,22 @@ func (p *Program) checkVariableLocations(body *hclsyntax.Body, blockType string)
 		for _, n := range plonkNames(a.Expr) {
 			p.variableNames[n] = true
 		}
-		allowed := (blockType == "unit" && name == "vars") ||
+		deferred := (blockType == "unit" && name == "vars") ||
 			(blockType == "ssh_connect" && name == "identity_file") ||
 			((provider || blockType == "plugin") && name != "action" && name != "ensure")
-		if !allowed {
-			if err := rejectPlonk(a.Expr); err != nil {
-				return err
+		if !deferred {
+			if err := p.requirePreparationVariables(a.Expr); err != nil {
+				if _, pending := err.(*PreparationVariables); !pending {
+					return err
+				}
 			}
 		}
 	}
 	for _, b := range body.Blocks {
 		if err := p.checkVariableLocations(b.Body, b.Type); err != nil {
-			return err
+			if _, pending := err.(*PreparationVariables); !pending {
+				return err
+			}
 		}
 	}
 	values := map[string]cty.Value{}
@@ -278,6 +421,15 @@ func (p *Program) checkVariableLocations(body *hclsyntax.Body, blockType string)
 	}
 	if _, err := plonkfile.Object(values); err != nil {
 		return err
+	}
+	missing := []string{}
+	for _, name := range slices.Sorted(maps.Keys(p.preparationNames)) {
+		if _, ok := p.variables[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return &PreparationVariables{Names: missing, Base: p.base}
 	}
 	return nil
 }

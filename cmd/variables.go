@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -11,6 +12,49 @@ import (
 	"github.com/vanvanni/plonkr/secret"
 	"github.com/zclconf/go-cty/cty"
 )
+
+// Resolve graph-shaping values before parsing dynamic flags or prompting for
+// arguments. The ordinary binding pass still selects active runtime variables.
+func loadProgramVariables(
+	ctx context.Context,
+	ref, dir string,
+	explicit bool,
+	files []string,
+	preview bool,
+	out io.Writer,
+) (*profile.Program, error) {
+	p, err := loadProgramRef(ref, dir, explicit)
+	var pending *profile.PreparationVariables
+	if !errors.As(err, &pending) {
+		return p, err
+	}
+	set, err := plonkfile.Load(ctx, plonkfile.Options{Base: pending.Base, Files: files}, pending.Names)
+	if err != nil {
+		return nil, err
+	}
+	defer set.Close()
+	values := map[string]cty.Value{}
+	for _, name := range set.Names() {
+		values[name], _ = set.Typed(name)
+	}
+	p, err = loadProgramRef(
+		ref,
+		dir,
+		explicit,
+		values,
+	)
+	if errors.As(err, &pending) {
+		if preview {
+			message := "Unresolved variables: %s\n" +
+				"Profile discovery needs these values before the full plan can be checked.\n"
+			_, err = fmt.Fprintf(out, message, strings.Join(pending.Names, ", "))
+			return nil, err
+		}
+		return nil, fmt.Errorf("missing variables: %s; add them to .plonkr or --plonk-file",
+			strings.Join(pending.Names, ", "))
+	}
+	return p, err
+}
 
 func bindRunVariables(ctx context.Context, p *profile.Program, args map[string]cty.Value, files []string, flags, bypass map[string]bool, preview bool, out io.Writer) (*profile.Plan, error) {
 	want, destinations, err := p.VariableNeeds(args, flags, bypass)

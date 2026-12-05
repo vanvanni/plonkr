@@ -1055,6 +1055,84 @@ tasks {
         code, output = self.terminal("cancel", cancel=True)
         check(code == 130 and "Cancelled." in output, f"Cancellation result differs: code={code}, output={output[-2000:]}")
 
+    def profile_values(self):
+        """Values in graph discovery, accounts, snippets and protected commands."""
+        value = "PROFILE-VALUE-" + os.urandom(24).hex() + "-'\"$`"
+        variables = self.profiles / ".plonkr"
+        variables.write_text('account = "plonkrvalues"\ngid = 28642\n'
+                             'timezone = "Europe/Amsterdam"\norder = 10\nbypass = false\n'
+                             'include_name = "value-base"\nsnippet = "value-greet"\n'
+                             'flag = "value-extra"\nport = 8080\nsecret = ' + quote(value) + '\n')
+        variables.chmod(0o600)
+        self.write("value-base", 'tasks {\n' + task("Included value task", ["echo INCLUDED_VALUES"], 30) + '}\n')
+        snippets = self.profiles / "snippets"
+        snippets.mkdir(exist_ok=True)
+        snippet = snippets / "profile-values.hcl"
+        snippet.write_text('snippet "value-greet" {\n commands = ["printf %s ${shellquote(plonk.secret)}"]\n}\n')
+        ready = self.scratch / "profile-values-ready"
+        release = self.scratch / "profile-values-release"
+        child = ('echo $$ > ' + shlex.quote(str(ready))
+                 + '; while [ ! -e ' + shlex.quote(str(release)) + ' ]; do sleep 0.1; done')
+        command = 'printf %s ${shellquote(plonk.secret)}; sh -c ' + shlex.quote(child)
+        source = '''include = [plonk.include_name]
+arguments {
+ argument "port" {
+  type = integer
+  default = plonk.port
+ }
+}
+configuration {
+ timezone = plonk.timezone
+ groups = [{name = plonk.account, gid = plonk.gid}]
+ users = [{name = plonk.account, groups = [plonk.account]}]
+}
+tasks {
+ task "Profile values" {
+  order = plonk.order
+  bypass = plonk.bypass
+  script = [run(plonk.snippet), flag(plonk.flag, "echo VALUE_FLAG_${args.port}"), ''' + quote(command).replace('$${', '${') + ''']
+  lock { eval = ["printf %s ${shellquote(plonk.secret)}"] }
+ }
+}
+'''
+        self.write("profile-values", source)
+        process = None
+        try:
+            preview = self.apply("profile-values", "--dry-run", "--value-extra").stdout
+            check(value not in preview, "Profile values leaked in preview")
+            process = subprocess.Popen([str(BINARY), "run", self.host, "profile-values", "--no-tui", "--value-extra"],
+                                       env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline and not ready.exists() and process.poll() is None:
+                time.sleep(0.05)
+            check(ready.exists(), "Interpolated command never reached its live positive control")
+            argv = run("ps", "ax", "-o", "args=").stdout
+            encoded = base64.b64encode(value.encode()).decode()
+            check(value not in argv and encoded not in argv, "Interpolated secret entered process arguments")
+            release.touch()
+            output, _ = process.communicate(timeout=20)
+            check(process.returncode == 0 and "INCLUDED_VALUES" in output,
+                  "Values in the include, account, snippet, lock or command failed")
+            check("VALUE_FLAG_8080" not in output and "[sensitive]" in output,
+                  "Dynamic flag/default values were not masked")
+            check(value not in output and encoded not in output, "Interpolated output leaked")
+            check(self.shell("getent group plonkrvalues | cut -d: -f3").stdout.strip() == "28642",
+                  "Variable-backed GID was not applied")
+            check(self.shell("id -gn plonkrvalues").stdout.strip() == "plonkrvalues",
+                  "Variable-backed account was not created")
+            for log in self.logs.glob("*"):
+                if log.is_file():
+                    contents = log.read_text(errors="replace")
+                    check(value not in contents and encoded not in contents, "Profile value leaked in journal")
+        finally:
+            release.touch()
+            if process is not None and process.poll() is None:
+                process.kill()
+                process.communicate(timeout=10)
+            variables.unlink(missing_ok=True)
+            snippet.unlink(missing_ok=True)
+            self.shell("userdel -r plonkrvalues 2>/dev/null || :; groupdel plonkrvalues 2>/dev/null || :")
+
     def plonk_variables(self):
         """Controller files, real non-root SSH environments and output masking."""
         value = "SENTINEL-" + os.urandom(24).hex() + "-'\"$`=\ntrailing\n\n"
@@ -1303,6 +1381,7 @@ def main():
             ("unknown and changed target host keys: refuse, approve and preserve existing trust", suite.host_key_approval),
             ("waiting: SSH restart, readiness, timeout, preview, bypass and journal", suite.waiting),
             ("variables: private sources, non-root SSH environment, process arguments, isolation, redaction, locks and units", suite.plonk_variables),
+            ("profile values: discovery, typed accounts, includes, snippets, flags, locks and protected SSH commands", suite.profile_values),
         ]:
             case(name, function)
     return int(any(result["status"] != "passed" for result in RESULTS))

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/vanvanni/plonkr/secret"
 	"github.com/zclconf/go-cty/cty"
 )
 
@@ -18,6 +19,7 @@ const (
 )
 
 type profileLoader struct {
+	secrets    *secret.Redactor
 	program    *Program
 	bindings   map[string]cty.Value
 	base       string

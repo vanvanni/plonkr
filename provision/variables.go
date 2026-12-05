@@ -6,8 +6,14 @@ import (
 	"strings"
 )
 
-func (e *Executor) variableSSH(command string) runner.SSH {
+func (e *Executor) transport() runner.SSH {
 	ssh := e.SSH
+	ssh.ProtectCommand = ssh.ProtectCommand || (e.Plan != nil && e.Plan.ProtectCommands)
+	return ssh
+}
+
+func (e *Executor) variableSSH(command string) runner.SSH {
+	ssh := e.transport()
 	ssh.Variables = nil
 	for _, name := range profile.EnvironmentNames(command) {
 		if v, ok := e.Plan.Variables[name]; ok {

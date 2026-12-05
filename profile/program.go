@@ -11,28 +11,31 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/vanvanni/plonkr/plonkfile"
 	"github.com/vanvanni/plonkr/plugin"
+	"github.com/vanvanni/plonkr/secret"
 	"github.com/zclconf/go-cty/cty"
 )
 
 // Program is a parsed, structurally checked profile graph. Bind resolves its inputs
 // into a fully validated Plan. Sources are read once per preparation.
 type Program struct {
-	layout         assetLayout
-	scripts        map[string]string
-	variableNames  map[string]bool
-	selectedFlags  map[string]bool
-	selectedBypass map[string]bool
-	variables      map[string]cty.Value
-	plugins        plugin.Set
-	definitions    map[string]map[string]pluginBlock
-	base           string
-	entry          string
-	entryName      string
-	documents      map[string]*profileDocument
-	profileFiles   map[string]string
-	snippets       map[string]snippet
-	flags          map[string]bool
-	snippetDepth   map[string]int
+	source           []byte
+	preparationNames map[string]bool
+	layout           assetLayout
+	scripts          map[string]string
+	variableNames    map[string]bool
+	selectedFlags    map[string]bool
+	selectedBypass   map[string]bool
+	variables        map[string]cty.Value
+	plugins          plugin.Set
+	definitions      map[string]map[string]pluginBlock
+	base             string
+	entry            string
+	entryName        string
+	documents        map[string]*profileDocument
+	profileFiles     map[string]string
+	snippets         map[string]snippet
+	flags            map[string]bool
+	snippetDepth     map[string]int
 }
 
 type profileDocument struct {
@@ -56,11 +59,37 @@ func (p *Program) FlagNames() []string { return slices.Sorted(maps.Keys(p.flags)
 // Prepare parses a profile and checks all referenced argument contracts without
 // requiring answers. File references remain confined beneath base.
 func Prepare(source []byte, filename, base string, sets ...plugin.Set) (*Program, error) {
+	return PrepareWithVariables(source, filename, base, nil, sets...)
+}
+
+// PrepareWithVariables resolves values needed to discover the profile graph and
+// its argument and flag contracts. It performs no external operations.
+func PrepareWithVariables(
+	source []byte, filename, base string, values map[string]cty.Value, sets ...plugin.Set,
+) (_ *Program, err error) {
+	var p *Program
+	r := variableRedactor(values)
+	defer r.Clear()
+	defer func() {
+		if err != nil {
+			if p != nil {
+				p.addDerivedSecrets(r, nil)
+			}
+			err = variableError{err, r.Text(err.Error())}
+		}
+	}()
 	filename = filepath.Clean(filename)
 	if protectedMetadata(filepath.Base(filename)) {
 		return nil, fmt.Errorf("refusing Syncthing metadata path")
 	}
-	p := &Program{variableNames: map[string]bool{}, base: base, entry: filename, documents: map[string]*profileDocument{}, profileFiles: map[string]string{}, flags: map[string]bool{}, snippetDepth: map[string]int{}}
+	p = &Program{
+		variableNames: map[string]bool{}, base: base, entry: filename,
+		documents: map[string]*profileDocument{}, profileFiles: map[string]string{},
+		flags: map[string]bool{}, snippetDepth: map[string]int{},
+	}
+	p.source = slices.Clone(source)
+	p.variables = maps.Clone(values)
+	p.preparationNames = map[string]bool{}
 	if len(sets) > 0 {
 		p.plugins = sets[0]
 	}
@@ -86,6 +115,13 @@ func protectedMetadata(name string) bool {
 
 // PrepareProfile reads a named profile under base, then prepares its graph.
 func PrepareProfile(name, base string, sets ...plugin.Set) (*Program, error) {
+	return PrepareProfileWithVariables(name, base, nil, sets...)
+}
+
+// PrepareProfileWithVariables prepares a named profile with controller values.
+func PrepareProfileWithVariables(
+	name, base string, values map[string]cty.Value, sets ...plugin.Set,
+) (*Program, error) {
 	ext := filepath.Ext(name)
 	if isProfileExtension(ext) {
 		name = strings.TrimSuffix(name, ext)
@@ -110,7 +146,7 @@ func PrepareProfile(name, base string, sets ...plugin.Set) (*Program, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read profile %q (use ./ for a relative file path): %w", name, err)
 	}
-	p, err := Prepare(source, filepath.Join(base, file), base, sets...)
+	p, err := PrepareWithVariables(source, filepath.Join(base, file), base, values, sets...)
 	if err != nil {
 		return nil, err
 	}
@@ -143,10 +179,12 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 	if err != nil {
 		return err
 	}
-	if err := p.readLayout(body, filename == p.entry); err != nil {
+	p.documents[filename] = &profileDocument{body: body}
+	if err := p.checkVariableLocations(body, ""); err != nil {
 		return err
 	}
-	if err := p.checkVariableLocations(body, ""); err != nil {
+	p.scopeVariables(body)
+	if err := p.readLayout(body, filename == p.entry); err != nil {
 		return err
 	}
 	arguments, err := decodeArguments(body, false)
@@ -221,12 +259,7 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 				return err
 			}
 		}
-		ctx := unknownArguments(arguments)
-		if include.arguments != nil {
-			if err := rejectPlonk(include.arguments); err != nil {
-				return err
-			}
-		}
+		ctx := p.variableContext(unknownArguments(arguments))
 		values, err := evaluateArgumentMap(include.arguments, ctx)
 		if err != nil {
 			return err
@@ -307,8 +340,8 @@ func (p *Program) checkBody(l *profileLoader, body *hclsyntax.Body, ctx *hcl.Eva
 		}
 		if block.Type == "unit" {
 			if attr := block.Body.Attributes["source"]; attr != nil {
-				if _, diags := attr.Expr.Value(nil); diags.HasErrors() {
-					return fmt.Errorf("%s: unit source must be literal", attr.Range())
+				if _, diags := attr.Expr.Value(p.variableContext(nil)); diags.HasErrors() {
+					return fmt.Errorf("%s: unit source must resolve from literals or .plonkr values", attr.Range())
 				}
 			}
 		}
@@ -348,7 +381,7 @@ func (p *Program) checkExpression(l *profileLoader, expr hclsyntax.Expression, c
 				checkErr = fmt.Errorf("%s: flag requires a name", call.Range())
 				break
 			}
-			value, diags := call.Args[0].Value(nil)
+			value, diags := call.Args[0].Value(p.variableContext(nil))
 			if diags.HasErrors() || !isType(value, cty.String) {
 				checkErr = fmt.Errorf("%s: flag name must be a string literal", call.Range())
 				break
@@ -387,7 +420,7 @@ func (p *Program) checkRun(l *profileLoader, call *hclsyntax.FunctionCallExpr, c
 		}
 	}
 	for _, expr := range call.Args[:count] {
-		value, diags := expr.Value(nil)
+		value, diags := expr.Value(p.variableContext(nil))
 		if diags.HasErrors() || !isType(value, cty.String) {
 			return fmt.Errorf("%s: snippet name must be a literal string", expr.Range())
 		}
@@ -420,13 +453,14 @@ func (p *Program) checkRun(l *profileLoader, call *hclsyntax.FunctionCallExpr, c
 			}
 			continue
 		}
-		if err := rejectPlonk(definition.expression); err != nil {
+		if err := p.requirePreparationVariables(definition.expression); err != nil {
 			return err
 		}
-		if err := p.checkExpression(l, definition.expression.(hclsyntax.Expression), unknownArguments(definition.arguments), append(stack, name)); err != nil {
+		snippetContext := p.variableContext(unknownArguments(definition.arguments))
+		if err := p.checkExpression(l, definition.expression.(hclsyntax.Expression), snippetContext, append(stack, name)); err != nil {
 			return err
 		}
-		eval := unknownArguments(definition.arguments).NewChild()
+		eval := snippetContext.NewChild()
 		eval.Functions = scriptContext.Functions
 		if _, diags := definition.expression.Value(eval); diags.HasErrors() {
 			return diags
@@ -435,7 +469,7 @@ func (p *Program) checkRun(l *profileLoader, call *hclsyntax.FunctionCallExpr, c
 		hclsyntax.VisitAll(definition.expression.(hclsyntax.Expression), func(node hclsyntax.Node) hcl.Diagnostics {
 			if nested, ok := node.(*hclsyntax.FunctionCallExpr); ok && nested.Name == "run" {
 				for _, arg := range nested.Args {
-					v, _ := arg.Value(nil)
+					v, _ := arg.Value(p.variableContext(nil))
 					if isType(v, cty.String) {
 						depth = max(depth, 1+p.snippetDepth[v.AsString()])
 					}
@@ -503,12 +537,22 @@ func (d *profileDocument) stripped() *hclsyntax.Body {
 
 // Bind fills root defaults, checks all effective values and compiles every call.
 func (p *Program) Bind(supplied map[string]cty.Value) (*Plan, error) { return p.bind(supplied, true) }
-func (p *Program) bind(supplied map[string]cty.Value, plugins bool) (*Plan, error) {
+func (p *Program) bind(supplied map[string]cty.Value, plugins bool) (_ *Plan, result error) {
+	r := p.Redactor()
+	keep := false
+	defer func() {
+		if result != nil {
+			result = variableError{result, r.Text(result.Error())}
+		}
+		if !keep {
+			r.Clear()
+		}
+	}()
 	values, err := bindArguments(p.Arguments(), supplied, true)
 	if err != nil {
 		return nil, err
 	}
-	l := profileLoader{base: p.base, program: p, snippets: p.snippets, bindings: map[string]cty.Value{}}
+	l := profileLoader{base: p.base, program: p, snippets: p.snippets, bindings: map[string]cty.Value{}, secrets: r}
 	defer l.close()
 	l.bindings[p.entry] = cty.ObjectVal(values)
 	name := trimProfileExtension(filepath.Base(p.entry))
@@ -520,9 +564,11 @@ func (p *Program) bind(supplied map[string]cty.Value, plugins bool) (*Plan, erro
 	if err != nil {
 		return nil, err
 	}
+	plan.ProtectCommands = len(p.preparationNames) > 0
 	if !plugins {
 		return plan, nil
 	}
+	plan.Secrets = r
 	want, _, err := p.variableNeeds(plan, p.selectedFlags, p.selectedBypass)
 	if err != nil {
 		return nil, err
@@ -536,9 +582,15 @@ func (p *Program) bind(supplied map[string]cty.Value, plugins bool) (*Plan, erro
 		return nil, err
 	}
 	if err = plan.arrangeConnection(); err != nil {
+		err = variableError{err, r.Text(err.Error())}
 		plan.ClosePlugins()
 		return nil, err
 	}
+	plan.Variables = map[string]secret.Value{}
+	for name, value := range p.variables {
+		plan.Variables[name] = secret.New(variableText(value))
+	}
+	keep = true
 	return plan, nil
 }
 
