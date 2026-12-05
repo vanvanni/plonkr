@@ -23,6 +23,7 @@ type Variable struct {
 // SSH delegates configuration, authentication, and host-key verification to OpenSSH.
 // It never disables host-key checking or invokes a local shell.
 type SSH struct {
+	ProtectCommand bool // Carry interpolated command text through stdin.
 	HostKeys       *HostKeys
 	hostKeyOptions []string
 	Variables      []Variable
@@ -46,7 +47,7 @@ func (s SSH) Execute(ctx context.Context, command string, stdout, stderr io.Writ
 // ExecuteInput runs command noninteractively with input attached to remote stdin.
 // PTY allocation is always disabled so sensitive input is never echoed.
 func (s SSH) ExecuteInput(ctx context.Context, command string, input io.Reader, stdout, stderr io.Writer) error {
-	if s.TTY && len(s.Variables) > 0 {
+	if s.TTY && (len(s.Variables) > 0 || s.ProtectCommand) {
 		return fmt.Errorf("steps with variables cannot use --tty")
 	}
 	s.TTY = false
@@ -80,13 +81,22 @@ func (s SSH) execute(ctx context.Context, command string, input io.Reader, stdou
 		s.hostKeyOptions = options
 	}
 	var finishInput func() error
-	if len(s.Variables) > 0 {
+	if len(s.Variables) > 0 || s.ProtectCommand {
 		if s.TTY {
 			return fmt.Errorf("steps with variables cannot use --tty")
 		}
 		header, err := variableHeader(s.Variables)
 		if err != nil {
 			return err
+		}
+		if s.ProtectCommand {
+			protected, err := commandHeader(command, header)
+			clear(header)
+			if err != nil {
+				return err
+			}
+			header = protected
+			command = protectedCommand
 		}
 		defer clear(header)
 		pipe, finish, err := sessionInput(header, input)
@@ -97,6 +107,9 @@ func (s SSH) execute(ctx context.Context, command string, input io.Reader, stdou
 		finishInput = finish
 		defer finish()
 		command = variableSession(command)
+		if s.ProtectCommand {
+			command = commandLoader + command
+		}
 	}
 
 	// Override RequestTTY from user SSH configuration in noninteractive mode.

@@ -86,6 +86,8 @@ func collectArguments(ctx context.Context, program *profile.Program, values map[
 	}()
 	cleanup := func() { close(done); <-joined; reader.Close() }
 	buffer := &argumentInput{Reader: bufio.NewReader(singleByteInput{Reader: reader})}
+	redactor := program.Redactor()
+	defer redactor.Clear()
 	var echo io.Writer = io.Discard
 	if runtime.GOOS == "windows" && terminalReader(in) {
 		echo = out
@@ -94,10 +96,10 @@ func collectArguments(ctx context.Context, program *profile.Program, values map[
 		if _, ok := values[a.Name]; ok {
 			continue
 		}
-		prompt := sanitizeSingleLine(a.Prompt)
+		prompt := sanitizeSingleLine(redactor.Text(a.Prompt))
 		if a.Default != nil {
 			text, _ := convert.Convert(*a.Default, cty.String)
-			prompt += " [" + sanitizeSingleLine(text.AsString()) + "]"
+			prompt += " [" + sanitizeSingleLine(redactor.Text(text.AsString())) + "]"
 		}
 		for {
 			if _, err := fmt.Fprint(out, prompt+": "); err != nil {

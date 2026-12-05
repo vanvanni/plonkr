@@ -147,6 +147,12 @@ func decodeArguments(body *hclsyntax.Body, snippet bool) ([]Argument, error) {
 				return nil, diags
 			}
 			typeName := hcl.ExprAsKeyword(fields.Attributes["type"].Expr)
+			if len(plonkNames(fields.Attributes["type"].Expr)) > 0 {
+				value, diags := fields.Attributes["type"].Expr.Value(nil)
+				if !diags.HasErrors() && isType(value, cty.String) {
+					typeName = value.AsString()
+				}
+			}
 			if !slices.Contains([]string{"string", "integer", "bool"}, typeName) {
 				return nil, fmt.Errorf("%s: argument %q type must be string, integer or bool", decl.DefRange, name)
 			}

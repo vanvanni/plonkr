@@ -100,6 +100,9 @@ func (l *profileLoader) loadUnit(block *hcl.Block, units map[string]Unit) error 
 	if a := attrs["vars"]; a != nil {
 		names = plonkNames(a.Expr)
 	}
-	units[name] = Unit{Name: name, Content: content, Variables: names, Sensitive: len(names) > 0}
+	// Preparation values can reach templates indirectly through argument defaults
+	// or include forwarding. Keep those units private even without a direct reference.
+	private := len(names) > 0 || (l.program != nil && len(l.program.preparationNames) > 0)
+	units[name] = Unit{Name: name, Content: content, Variables: names, Sensitive: private}
 	return nil
 }
