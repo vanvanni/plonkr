@@ -191,13 +191,16 @@ func staticPluginString(b *hclsyntax.Block, name, fallback string) (string, erro
 	return v.AsString(), nil
 }
 
-func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
+func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) (result error) {
 	plan.Definitions = map[string]map[string]Definition{}
 	plan.PluginSessions = map[string]*plugin.Session{}
-	plan.Secrets = &secret.Redactor{}
+	if plan.Secrets == nil {
+		plan.Secrets = &secret.Redactor{}
+	}
 	for _, v := range p.variables {
 		plan.Secrets.AddForms(secret.New(variableText(v)))
 	}
+	p.addDerivedSecrets(plan.Secrets, bindings)
 	// Register inline sensitive values even in inactive work: they may also occur
 	// in profile labels or summaries, without configuring an unused provider.
 	for file, doc := range p.documents {
@@ -223,6 +226,9 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) error {
 	fail := true
 	defer func() {
 		if fail {
+			if result != nil {
+				result = variableError{result, plan.Secrets.Text(result.Error())}
+			}
 			plan.ClosePlugins()
 		}
 	}()

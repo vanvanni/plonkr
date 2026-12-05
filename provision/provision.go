@@ -73,13 +73,13 @@ func (e *Executor) execute(ctx context.Context, step profile.Step, stdout, stder
 		if !ok {
 			return fmt.Errorf("provision: unknown group %q", step.Resource)
 		}
-		return e.SSH.ExecuteInput(ctx, groupScript(group), nil, stdout, stderr)
+		return e.transport().ExecuteInput(ctx, groupScript(group), nil, stdout, stderr)
 	case profile.OpUser:
 		user, ok := e.Plan.Users[step.Resource]
 		if !ok {
 			return fmt.Errorf("provision: unknown user %q", step.Resource)
 		}
-		return e.SSH.ExecuteInput(ctx, userScript(user), nil, stdout, stderr)
+		return e.transport().ExecuteInput(ctx, userScript(user), nil, stdout, stderr)
 	case profile.OpTimezone:
 		tz := step.Resource
 		if tz == "" {
@@ -88,7 +88,7 @@ func (e *Executor) execute(ctx context.Context, step profile.Step, stdout, stder
 		if tz == "" {
 			return errors.New("provision: timezone is empty")
 		}
-		return e.SSH.ExecuteInput(ctx, timezoneScript(tz), nil, stdout, stderr)
+		return e.transport().ExecuteInput(ctx, timezoneScript(tz), nil, stdout, stderr)
 	case profile.OpRepo:
 		repo, ok := e.Plan.Repositories[step.Resource]
 		if !ok {
@@ -104,7 +104,7 @@ func (e *Executor) execute(ctx context.Context, step profile.Step, stdout, stder
 			}
 			input = bytes.NewReader(key)
 			var existing bytes.Buffer
-			if err := e.SSH.ExecuteInput(ctx, asUser(repo.User, keyProbe(repo, key)), nil, &existing, stderr); err != nil {
+			if err := e.transport().ExecuteInput(ctx, asUser(repo.User, keyProbe(repo, key)), nil, &existing, stderr); err != nil {
 				return fmt.Errorf("inspect target deploy key: %w", err)
 			}
 			approvedHash = strings.TrimSpace(existing.String())
@@ -120,16 +120,16 @@ func (e *Executor) execute(ctx context.Context, step profile.Step, stdout, stder
 				}
 			}
 		}
-		if err := e.SSH.ExecuteInput(ctx, checkoutDirScript(repo), nil, stdout, stderr); err != nil {
+		if err := e.transport().ExecuteInput(ctx, checkoutDirScript(repo), nil, stdout, stderr); err != nil {
 			return fmt.Errorf("prepare checkout directory: %w", err)
 		}
-		return e.SSH.ExecuteInput(ctx, asUser(repo.User, repoScriptReplacement(repo, key, approvedHash)), input, stdout, stderr)
+		return e.transport().ExecuteInput(ctx, asUser(repo.User, repoScriptReplacement(repo, key, approvedHash)), input, stdout, stderr)
 	case profile.OpUnit:
 		unit, ok := e.Plan.Units[step.Resource]
 		if !ok {
 			return fmt.Errorf("provision: unknown unit %q", step.Resource)
 		}
-		return e.SSH.ExecuteInput(ctx, unitScript(unit), strings.NewReader(unit.Content), stdout, stderr)
+		return e.transport().ExecuteInput(ctx, unitScript(unit), strings.NewReader(unit.Content), stdout, stderr)
 	default:
 		return fmt.Errorf("provision: unsupported operation %q", step.Op)
 	}

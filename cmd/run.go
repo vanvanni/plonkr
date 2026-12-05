@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -60,13 +61,56 @@ Run "plonk run HOST PROFILE --help" to inspect flags for a specific profile.`,
 			if err != nil {
 				return err
 			}
-			program, err := loadProgramRef(profileRef, profilesDir, explicitDir)
+			files, preview, err := scanPreparationOptions(rest)
 			if err != nil {
 				return err
+			}
+			program, err := loadProgramVariables(
+				cmd.Context(),
+				profileRef,
+				profilesDir,
+				explicitDir,
+				files,
+				preview,
+				cmd.OutOrStdout(),
+			)
+			if err != nil {
+				return err
+			}
+			if program == nil {
+				return nil
 			}
 			return executeProfile(cmd.Context(), host, profileRef, nil, rest, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), program)
 		},
 	}
+}
+
+func scanPreparationOptions(args []string) ([]string, bool, error) {
+	files := []string{}
+	preview := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			break
+		}
+		switch {
+		case arg == "--plonk-file":
+			if i+1 == len(args) {
+				return nil, false, errors.New("--plonk-file requires a value")
+			}
+			i++
+			files = append(files, args[i])
+		case strings.HasPrefix(arg, "--plonk-file="):
+			files = append(files, strings.TrimPrefix(arg, "--plonk-file="))
+		case arg == "--dry-run" || arg == "--dry-run=true":
+			preview = true
+		case arg == "--dry-run=false":
+			preview = false
+		case arg == "--arg" || arg == "--bypass" || arg == "--profiles-dir":
+			i++
+		}
+	}
+	return files, preview, nil
 }
 
 func scanProfilesDir(args []string) (string, bool, error) {
@@ -96,7 +140,15 @@ func scanProfilesDir(args []string) (string, bool, error) {
 	return dir, set, nil
 }
 
-func executeProfile(ctx context.Context, host, profileRef string, plan *profile.Plan, args []string, stdin io.Reader, stdout, stderr io.Writer, programs ...*profile.Program) error {
+func executeProfile(
+	ctx context.Context,
+	host, profileRef string,
+	plan *profile.Plan,
+	args []string,
+	stdin io.Reader,
+	stdout, stderr io.Writer,
+	programs ...*profile.Program,
+) (result error) {
 	var dryRun, tty, noTUI, autoApprove, force bool
 	var profilesDir string
 	var bypassList []string
@@ -118,6 +170,26 @@ func executeProfile(ctx context.Context, host, profileRef string, plan *profile.
 	runCmd.SetIn(stdin)
 	runCmd.SetOut(stdout)
 	runCmd.SetErr(stderr)
+	if program != nil {
+		r := program.Redactor()
+		defer r.Clear()
+		defer func() {
+			if result != nil {
+				result = redactedError{error: result, text: r.Text(result.Error())}
+			}
+		}()
+		help := runCmd.HelpFunc()
+		runCmd.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+			var buffer bytes.Buffer
+			defer func() { clear(buffer.Bytes()) }()
+			cmd.SetOut(&buffer)
+			cmd.SetErr(&buffer)
+			help(cmd, args)
+			cmd.SetOut(stdout)
+			cmd.SetErr(stderr)
+			_, _ = io.WriteString(stdout, r.Text(buffer.String()))
+		})
+	}
 	runCmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview without SSH; plugin objects use read-only API calls")
 	runCmd.Flags().BoolVar(&tty, "tty", false, "Allocate a remote terminal for interactive SSH/sudo; disables TUI")
 	runCmd.Flags().BoolVar(&noTUI, "no-tui", false, "Use plain streaming output")

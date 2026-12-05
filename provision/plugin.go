@@ -84,14 +84,14 @@ type pluginTarget struct {
 }
 
 func (t pluginTarget) Run(ctx context.Context, script string, in io.Reader) error {
-	return t.e.SSH.ExecuteInput(ctx, script, in, t.out, t.out)
+	return t.e.transport().ExecuteInput(ctx, script, in, t.out, t.out)
 }
 func (t pluginTarget) Output(ctx context.Context, script string, limit int) ([]byte, error) {
 	if limit <= 0 || limit > 1<<20 {
 		return nil, errors.New("invalid plugin target output limit")
 	}
 	var b pluginOutput
-	err := t.e.SSH.ExecuteInput(ctx, script, nil, &b, t.out)
+	err := t.e.transport().ExecuteInput(ctx, script, nil, &b, t.out)
 	if b.Len() > limit {
 		return nil, errors.New("plugin target output exceeds limit")
 	}

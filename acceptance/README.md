@@ -1,5 +1,16 @@
 # Opt-in Multipass acceptance suite
 
+The beta.12 profile-values group exercises `.plonkr` values in graph discovery,
+typed account/GID fields, includes, snippets, argument defaults, flags, locks and
+commands. It checks real SSH execution, output/journal masking and process argv
+while an interpolated command is running. Protected-command shell tests also
+verify payload bytes, per-step environments, umask and exit status.
+The final local verification passed all 24 groups in 581 seconds on Ubuntu 24.04
+with Go 1.26.0, plus native checks and Linux race testing. A final privacy patch
+for unit values forwarded through arguments passed an additional profile race
+run before the integration binary was built. All 25 changed Go/Python source
+hashes matched the VM; it was removed. Native Windows live SSH remains unverified.
+
 Beta.11 adds explicit `ssh_connect.identity_file` coverage to the waiting/runtime
 group: real authentication with a controller key path containing spaces, private
 `.plonkr` interpolation, a configured wrong key, subsequent remote work, unchanged

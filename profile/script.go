@@ -24,7 +24,7 @@ func (p *Program) checkScript(l *profileLoader, call *hclsyntax.FunctionCallExpr
 	if len(call.Args) != 1 || call.ExpandFinal {
 		return fmt.Errorf("%s: script() requires one literal filename", call.Range())
 	}
-	value, diags := call.Args[0].Value(nil)
+	value, diags := call.Args[0].Value(p.variableContext(nil))
 	if diags.HasErrors() {
 		return fmt.Errorf("%s: script() filename must be literal", call.Range())
 	}

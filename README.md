@@ -29,7 +29,7 @@
 
 Plonkr automates the setup work that comes after creating a machine. Describe users, groups, repositories and ordered tasks in a profile, then run it against a host you can already reach over SSH. The command is **plonk**.
 
-**Beta — no stable release yet.** The current candidate is **2026.12.0-beta.11**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
+**Beta — no stable release yet.** The current candidate is **2026.12.0-beta.12**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
 
 ## What you can do
 
@@ -37,6 +37,7 @@ Plonkr automates the setup work that comes after creating a machine. Describe us
 - Combine managed setup operations with ordered shell scripts and reusable snippets.
 - Collect and validate profile arguments before connecting, then forward them explicitly to snippets.
 - Group local `.plonkr` values and reference scalars as `plonk.proxmox.secret`, including same-file aliases and forward references (beta.4+).
+- Since beta.12: use `.plonkr` scalar references throughout profile values, including accounts, repositories, task controls, includes and commands; see [value binding and limits](CLI.md#variables-file).
 - Clone repositories as the intended user using an existing local deploy-key file, copied byte-for-byte.
 - Render and install systemd units and configure the target timezone.
 - Preview a plan before connecting, enable profile-defined flags, or bypass selected tasks.

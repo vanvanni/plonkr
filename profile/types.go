@@ -118,6 +118,7 @@ type Unit struct {
 
 // Plan is the validated, fully expanded execution plan for a profile.
 type Plan struct {
+	ProtectCommands bool // Interpolated controller values travel over SSH stdin.
 	Variables       map[string]secret.Value
 	VariableReports []string
 	Definitions     map[string]map[string]Definition

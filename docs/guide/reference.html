@@ -47,7 +47,7 @@ repository "your-repo" { ... } # any number
 unit "example.service" { ... } # any number
 tasks { ... }              # at most one</code></pre>
 <h2 id="top-level">Top-level keys</h2>
-<p>The selected profile may also contain one <code>plonkr</code> block with literal <code>snippets_dir</code>, <code>scripts_dir</code> and <code>files_dir</code> paths relative to the setup root. Defaults are <code>snippets</code>, <code>scripts</code> and <code>files</code>. See <a href="profiles.html#layout">asset directory overrides</a>. Included profiles cannot set this block.</p>
+<p>The selected profile may also contain one <code>plonkr</code> block with <code>snippets_dir</code>, <code>scripts_dir</code> and <code>files_dir</code> paths relative to the setup root. Defaults are <code>snippets</code>, <code>scripts</code> and <code>files</code>. Beta.12 and newer also accept <code>.plonkr</code> references for these paths. See <a href="profiles.html#layout">asset directory overrides</a>. Included profiles cannot set this block.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Key</th><th>Type</th><th>What it does</th></tr></thead>
 <tbody>
@@ -394,7 +394,8 @@ tasks {
 }</code></pre>
 <h2 id="variables">Variables file</h2>
 <p><strong>Available in beta.6.</strong> Variables files keep credentials local and pass them only to steps that use them. See <a href="variables.html">the variables guide</a>.</p>
-<p>Controller expressions use <code>plonk.NAME</code> or <code>plonk.GROUP.NAME</code> (grouped values since 2026.12.0-beta.4) in plugin attributes and unit <code>vars</code>, plus <code>ssh_connect.identity_file</code> since 2026.12.0-beta.11. Target commands use <code>$PLONK_NAME</code>; each step receives only names it mentions, including mentions in quotes and comments. Missing active values stop a run before SSH. Bypassed tasks, disabled steps and unused definitions do not require values. The target prefix <code>PLONK_</code> and flag name <code>plonk-file</code> are reserved.</p>
+<p><strong>Added in 2026.12.0-beta.12:</strong> <code>plonk.NAME</code> and <code>plonk.GROUP.NAME</code> can supply any profile value expression, including accounts, repositories, task controls, locks, SSH settings, plugin action/identity fields, argument defaults/rules, includes, asset paths and function arguments. Values retain their scalar types and existing field validation; block labels and function names remain HCL syntax. This does not add user <code>uid</code> or <code>password</code> fields. Beta.11 still limits these references to plugin attributes, unit <code>vars</code> and <code>ssh_connect.identity_file</code>.</p>
+<p>Values outside the original locations resolve before graph discovery and argument/flag collection, including disabled or bypassed references. Missing discovery values prevent a fully checked plan; validation/previews report them as unresolved. <code>$PLONK_NAME</code> continues to supply per-step shell environments, selected by mentions in quotes and comments. Runtime-only references in bypassed tasks, disabled steps and unused definitions remain optional. Interpolated command text travels over SSH stdin; use <code>shellquote()</code> for a complete POSIX argument. Profiles using interpolation reject <code>--tty</code>. The target prefix <code>PLONK_</code> and flag name <code>plonk-file</code> are reserved. See <a href="variables.html">the variables guide</a> for exposure and transport limits.</p>
 <h2 id="layout">Directory layout</h2>
 <pre><code>profiles/
 ├── app-machine.hcl
