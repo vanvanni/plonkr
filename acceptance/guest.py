@@ -259,6 +259,76 @@ class Suite:
             journal = max(self.logs.glob("*.log"), key=lambda path: path.stat().st_mtime_ns).read_text()
             check("fixture-token-secret" not in journal + output + preview, "API token leaked")
 
+    def mariadb(self):
+        run("sudo", "-n", "systemctl", "start", "mariadb")
+
+        def admin(sql):
+            return run("sudo", "-n", "mariadb", "--no-defaults", "--batch", "--skip-column-names",
+                       input=sql).stdout.strip()
+
+        def login(password, database, sql="SELECT 1", expected=0):
+            return run("mariadb", "--no-defaults", "--protocol=socket", "--user=application",
+                       "--batch", "--skip-column-names", database, input=sql, expected=expected,
+                       env=dict(os.environ, MYSQL_PWD=password))
+
+        password = "MariaDB-sentinel-'\\quote;$()/*secret*/"
+        variables = self.scratch / "mariadb.plonkr"
+        variables.write_text('database { password = ' + quote(password) + ' }\n')
+        variables.chmod(0o600)
+        source = (ROOT / "examples/mariadb/main.pnk").read_text()
+        path = self.write("mariadb", source)
+        flags = ("--plonk-file", variables)
+        output = self.cli("validate", path, *flags).stdout
+        output += self.apply("mariadb", "--dry-run", *flags).stdout
+        check(admin("SHOW DATABASES LIKE 'application'") == "", "Preview mutated MariaDB")
+        for _ in range(2):
+            output += self.apply("mariadb", *flags).stdout
+        check(login(password, "application").stdout.strip() == "1", "Account cannot authenticate")
+        login(password, "application", "CREATE TABLE preserved (id INT); INSERT INTO preserved VALUES (17)")
+        # Existing tables and charset survive subsequent database provisioning.
+        path.write_text(source.replace('charset   = "utf8mb4"', 'charset = "latin1"')
+                       .replace('collation = "utf8mb4_unicode_ci"', 'collation = "latin1_swedish_ci"'))
+        output += self.apply("mariadb", *flags).stdout
+        check(login(password, "application", "SELECT id FROM preserved").stdout.strip() == "17",
+              "Repeat provisioning lost existing data")
+        check(admin("SELECT DEFAULT_CHARACTER_SET_NAME FROM information_schema.SCHEMATA "
+                    "WHERE SCHEMA_NAME='application'") == "utf8mb4", "Existing charset changed")
+        check(admin("SHOW DATABASES LIKE 'application_archive'") == "", "Grant created future database")
+        admin("CREATE DATABASE application_archive; CREATE TABLE application_archive.records (id INT); "
+              "CREATE DATABASE applicationXarchive; CREATE TABLE applicationXarchive.records (id INT)")
+        login(password, "application_archive", "INSERT INTO records VALUES (23); SELECT * FROM records")
+        check(login(password, "applicationXarchive", expected=None).returncode != 0,
+              "Database underscore grant widened access")
+        check(login(password, "application_archive", "DROP TABLE records", expected=None).returncode != 0,
+              "Grant exceeded declared privileges")
+        # Grant an already-existing account without supplying or rotating its password.
+        grant_only = source.split('tasks {', 1)[0] + '''tasks {
+ task "Existing account" {
+  order = 10
+  setup = [mariadb("future-access")]
+ }
+}
+'''
+        path.write_text(grant_only)
+        output += self.apply("mariadb", *flags).stdout
+        login(password, "application_archive")
+        # Missing accounts fail rather than being silently created passwordless.
+        path.write_text(grant_only.replace('user       = "application"', 'user = "missing_account"'))
+        failed = self.apply("mariadb", *flags, expected=1).stdout
+        check("MariaDB provisioning failed" in failed, "Missing-account grant did not fail")
+        check(admin("SELECT COUNT(*) FROM mysql.user WHERE User='missing_account'") == "0",
+              "Grant created a passwordless account")
+        # Password reconciliation updates the exact existing account.
+        path.write_text(source)
+        rotated = password + "-rotated"
+        variables.write_text('database { password = ' + quote(rotated) + ' }\n')
+        output += self.apply("mariadb", *flags).stdout
+        login(rotated, "application")
+        check(login(password, "application", expected=None).returncode != 0, "Old password still works")
+        journal = "".join(p.read_text() for p in self.logs.glob("*.log"))
+        check(password not in output + failed + journal and rotated not in journal,
+              "MariaDB password leaked to output or journal")
+
     def minimal_example(self):
         result = self.cli("run", self.host, ROOT / "examples/minimal.hcl", "--no-tui")
         check("Complete." in result.stdout, "Minimal example did not complete")
@@ -1360,6 +1430,7 @@ def main():
         for name, function in [
             ("all shipped examples validate and preview", suite.examples_validate),
             ("Proxmox simulated API: LXC create, repeat, DHCP/static discovery and real SSH", suite.proxmox),
+            ("MariaDB: create, repeat, existing accounts/data, password rotation and future database grants", suite.mariadb),
             ("minimal example over real SSH", suite.minimal_example),
             ("default, environment and explicit profile directory discovery", suite.profile_discovery),
             ("init starter, private variables, conflicts, relocated assets and local scripts over SSH", suite.init_setup),
