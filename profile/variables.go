@@ -148,6 +148,23 @@ func (p *Program) addDerivedSecrets(r *secret.Redactor, bindings map[string]cty.
 			ctx = argumentContext(bound.AsValueMap())
 		}
 		walk(doc.body, p.variableContext(ctx))
+		// Register literal nested credentials before compilation can fail or emit
+		// a task label. This also covers inactive catalogs without reading files.
+		for _, b := range doc.body.Blocks {
+			if b.Type != "plugin" || len(b.Labels) != 1 {
+				continue
+			}
+			spec, ok := p.plugins.Get(b.Labels[0])
+			if !ok {
+				continue
+			}
+			for name, attr := range b.Body.Attributes {
+				value, diags := attr.Expr.Value(p.pluginContext(ctx, nil))
+				if !diags.HasErrors() {
+					registerSecret(r, spec.Settings, name, value)
+				}
+			}
+		}
 	}
 }
 

@@ -461,7 +461,7 @@ func (p *Program) checkRun(l *profileLoader, call *hclsyntax.FunctionCallExpr, c
 			return err
 		}
 		eval := snippetContext.NewChild()
-		eval.Functions = scriptContext.Functions
+		eval.Functions = p.phase(PhaseScript).Functions
 		if _, diags := definition.expression.Value(eval); diags.HasErrors() {
 			return diags
 		}
@@ -505,6 +505,8 @@ func checkBlockStructure(block *hclsyntax.Block) error {
 		schema = lockSchema
 	case "ssh_connect":
 		schema = sshConnectSchema
+	case "mariadb_connect":
+		schema = hcl.BodySchema{}
 	default:
 		return fmt.Errorf("%s: unsupported block %q", block.DefRange(), block.Type)
 	}

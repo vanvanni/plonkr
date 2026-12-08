@@ -150,6 +150,35 @@ func (d *Decoder) Object(name string) *Decoder {
 	d.children = append(d.children, child)
 	return child
 }
+
+// Objects reads a list of objects using the attribute's nested member schema.
+func (d *Decoder) Objects(name string) []*Decoder {
+	v, ok := d.value(name, false)
+	if !ok {
+		return nil
+	}
+	if !v.Type().IsTupleType() && !v.Type().IsListType() {
+		d.fail(name)
+		return nil
+	}
+	attrs := d.schema[name].Members
+	names := make([]string, 0, len(attrs))
+	for _, a := range attrs {
+		names = append(names, a.Name)
+	}
+	objects := []*Decoder{}
+	for _, item := range v.AsValueSlice() {
+		if item.IsNull() || !item.Type().IsObjectType() {
+			d.fail(name)
+			return nil
+		}
+		child := NewDecoder(d.label, item.AsValueMap(), attrs, d.redactor)
+		child.Only(names...)
+		d.children = append(d.children, child)
+		objects = append(objects, child)
+	}
+	return objects
+}
 func (d *Decoder) Secret(name string) secret.Value {
 	v, ok := d.value(name, true)
 	if !ok || !v.Type().Equals(cty.String) {
