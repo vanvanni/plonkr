@@ -40,21 +40,25 @@ The site enforces this: `npm run build` fails on any layout length in `site.css`
 
 ## Colour
 
+Updated 2026-12-08: the site moved from near-black graphite to a dark grey base. Purple is the primary action colour; violet stays the brand and highlight colour. The mark and wordmark colours are unchanged.
+
 | Token | Value | Role |
 | --- | --- | --- |
-| Graphite | `#0D0E12` | Page |
-| Raised | `#12131A` | Terminal, panes, footer |
-| Surface | `#17181F` | Title bars, table headers |
-| Violet deep | `#252033` | Notices, emphasised panes |
-| Hairline | `#24252F` | Quiet rules |
-| Boundary | `#30313D` | Borders |
+| Grey | `#26262C` | Page |
+| Raised | `#2D2D34` | Terminal, panes, cards, footer |
+| Surface | `#34343C` | Title bars, table headers |
+| Violet deep | `#322B4A` | Notices, emphasised panes |
+| Hairline | `#393942` | Quiet rules |
+| Boundary | `#474751` | Borders |
 | Text | `#F3F2F7` | Primary text |
-| Secondary | `#B0AFBF` | Body copy |
-| Muted | `#8C8B9D` | Labels and captions (was `#7D7C8E`; raised for contrast) |
-| Violet | `#B5A0FF` | Brand and action |
+| Secondary | `#C8C7D3` | Body copy |
+| Muted | `#A09FAE` | Labels and captions |
+| Purple | `#7C3AED` | Primary buttons, active navigation, focus accents (white text, about 5.7:1) |
+| Purple hover | `#6D28D9` | Pressed and hovered primary buttons |
+| Violet | `#B5A0FF` | Brand, links, inline code, highlights |
 | Ink | `#171020` | Text on violet |
 
-Contrast on Graphite: Text about 17:1, Secondary 8.9:1, Violet 8.7:1, Muted 5.8:1. Violet is the brand and the primary action; it never means success or failure. Pegs use Violet; the empty socket uses #8A74E0. The logo has its own outlined lettering; these text-font rules apply to page content.
+Violet and purple never mean success or failure. Pegs use Violet; the empty socket uses #8A74E0. The logo has its own outlined lettering; these text-font rules apply to page content. The PNG exports (social card, app icon) still use the graphite background and should be regenerated if the new base is kept.
 
 ## Type
 

@@ -4,8 +4,8 @@
   "description": "Configure existing machines over SSH. In development.",
   "start_url": "/",
   "display": "browser",
-  "background_color": "#0D0E12",
-  "theme_color": "#0D0E12",
+  "background_color": "#26262C",
+  "theme_color": "#26262C",
   "icons": [
     {
       "src": "icon-512.png",

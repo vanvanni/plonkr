@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Commands — Plonkr</title>
+<meta name="description" content="Every plonk command, option and environment variable.">
+<meta name="theme-color" content="#26262C">
+<link rel="canonical" href="https://plonkr.dev/guide/cli.html">
+<link rel="icon" href="../assets/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../assets/site.webmanifest">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="logo" href="../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
+    <nav class="nav" id="site-nav" aria-label="Main navigation">
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="plugins/index.html">Plugins</a>
+      <a href="examples.html">Examples</a>
+      <a href="https://github.com/vanvanni/plonkr">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="install.html">Install</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap"><div class="docs-layout">
+<aside class="sidebar" aria-label="Documentation"></aside>
+<main class="article" id="main"><p class="crumbs"><a href="index.html">docs</a> / <span>reference</span></p><h1 id="overview">Commands</h1>
+<p class="lead">Every <code>plonk</code> command, option and environment variable.</p>
+<p>Run <code>plonk COMMAND --help</code> for the same information in your terminal. The repository's <a href="https://github.com/vanvanni/plonkr/blob/prerelease/CLI.md">CLI manual</a> covers every edge case.</p>
+
+<h2 id="commands">Commands</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>plonk init [DIR]</code></td><td>Create a starter setup in <code>DIR</code> (default: current folder). Never overwrites files. See <a href="profiles.html#init">start a setup</a>.</td></tr>
+<tr><td><code>plonk validate PROFILE</code></td><td>Check a profile offline and print its expanded plan. Never prompts.</td></tr>
+<tr><td><code>plonk run HOST PROFILE</code></td><td>Run a profile against <code>HOST</code>, an SSH alias or <code>user@host</code>.</td></tr>
+<tr><td><code>plonk run PROFILE</code></td><td>Run a profile that needs no host, or that picks it with <code>ssh_connect</code>.</td></tr>
+<tr><td><code>plonk version</code></td><td>Print the version.</td></tr>
+<tr><td><code>plonk completion SHELL</code></td><td>Print a shell completion script (bash, zsh, fish, powershell).</td></tr>
+</tbody></table></div>
+
+<h2 id="run-options">plonk run options</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>--dry-run</code></td><td>Preview without SSH or reading deploy keys. Plugins may read, never change.</td></tr>
+<tr><td><code>--arg NAME=VALUE</code></td><td>Answer a profile argument. Repeatable. Only the first <code>=</code> splits name and value.</td></tr>
+<tr><td><code>--plonk-file PATH</code></td><td>Add a <a href="variables.html#sources">variables file</a>. Repeatable; later files win.</td></tr>
+<tr><td><code>--profiles-dir DIR</code></td><td>Use another profiles root.</td></tr>
+<tr><td><code>--bypass NAME</code></td><td>Skip every task with this exact, case-sensitive name. Repeatable.</td></tr>
+<tr><td><code>--force</code></td><td>Run tasks even when their lock would skip them.</td></tr>
+<tr><td><code>--auto-approve</code></td><td>Approve deploy-key replacement and destructive plugin actions. Does not answer questions or approve host keys.</td></tr>
+<tr><td><code>--no-tui</code></td><td>Plain line output instead of the live screen.</td></tr>
+<tr><td><code>--tty</code></td><td>Give remote commands a terminal for interactive prompts. Turns off the live screen.</td></tr>
+<tr><td><code>--NAME</code></td><td>Enable steps wrapped in <code>flag("NAME", …)</code>. <code>plonk run HOST PROFILE --help</code> lists a profile's flags.</td></tr>
+</tbody></table></div>
+
+<h2 id="validate-options">plonk validate options</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>--arg NAME=VALUE</code></td><td>Supply an argument for a fully resolved check.</td></tr>
+<tr><td><code>--plonk-file PATH</code></td><td>Add a variables file.</td></tr>
+<tr><td><code>--profiles-dir DIR</code></td><td>Use another profiles root.</td></tr>
+</tbody></table></div>
+
+<h2 id="environment">Environment variables</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Variable</th><th>Effect</th></tr></thead><tbody>
+<tr><td><code>PLONK_PROFILES_DIR</code></td><td>Absolute profiles root. <code>--profiles-dir</code> wins over it.</td></tr>
+<tr><td><code>PLONK_FILE</code></td><td>Extra variables files, as an OS path list (<code>:</code> on Unix, <code>;</code> on Windows).</td></tr>
+<tr><td><code>PLONK_FILE_DISCOVERY</code></td><td>Set to <code>off</code> to skip the default <code>.plonkr</code>.</td></tr>
+<tr><td><code>PLONK_LOG_DIR</code></td><td>Absolute folder for run logs.</td></tr>
+</tbody></table></div>
+
+<h2 id="reserved">Reserved flag names</h2>
+<p>These names cannot be used with <code>flag()</code>: <code>help</code>, <code>tty</code>, <code>dry-run</code>, <code>no-tui</code>, <code>profiles-dir</code>, <code>bypass</code>, <code>version</code>, <code>auto-approve</code>, <code>force</code>, <code>arg</code> and <code>plonk-file</code>.</p>
+</main>
+<aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">Commands</a>
+<a href="#commands">Commands</a>
+<a href="#run-options">plonk run options</a>
+<a href="#validate-options">plonk validate options</a>
+<a href="#environment">Environment variables</a>
+<a href="#reserved">Reserved flag names</a></nav></aside>
+</div></div>
+<footer class="site-footer docs-footer">
+  <div class="wrap">
+    <div class="foot-base">
+      <span>plonkr · documentation</span>
+      <span>Pre-release docs · plonkr.dev</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Repository SSH keys — Plonkr</title>
-<meta name="description" content="How Plonkr copies deploy keys, sets up SSH aliases and clones repositories on the target.">
-<meta name="theme-color" content="#0D0E12">
+<meta name="description" content="How Plonkr copies a deploy key to the target and clones a Git repository with it.">
+<meta name="theme-color" content="#26262C">
 <link rel="canonical" href="https://plonkr.dev/guide/repositories.html">
 <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
@@ -21,57 +21,75 @@
     <a class="logo" href="../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
     <nav class="nav" id="site-nav" aria-label="Main navigation">
-      <a href="../index.html#compare">The problem</a>
-      <a href="../index.html#how">How it goes</a>
-      <a href="../index.html#status">Status</a>
       <a href="index.html" aria-current="page">Docs</a>
+      <a href="plugins/index.html">Plugins</a>
+      <a href="examples.html">Examples</a>
+      <a href="https://github.com/vanvanni/plonkr">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="install.html">Install</a>
     </nav>
   </div>
 </header>
 <div class="wrap"><div class="docs-layout">
-<aside class="sidebar" aria-label="Documentation"><h4>Documentation</h4><nav><a href="index.html">Guide</a>
-<a href="profiles.html">Profiles and locations</a>
-<a href="configuration.html">Configuration and tasks</a>
-<a href="reference.html">Profile reference</a>
-<a href="repositories.html" aria-current="page">Repository SSH keys</a>
-<a href="execution.html">Execution and results</a>
-<a href="examples.html">Examples</a>
-<a href="ai.html">AI assistants</a></nav></aside>
-<main class="article" id="main"><p class="kicker">docs / beta — no stable release yet</p><h1 id="overview">Repository SSH keys</h1>
-<p class="lead">Use the key file you already have to give the target access to a repository.</p><p>A repository refers to a deploy-key file on the machine running <code>plonk</code>. Plonkr copies that file byte-for-byte to the selected target user's <code>~/.ssh/</code>. It preserves the local source and does not generate, decrypt or re-encode the key.</p>
-<h2 id="destination">Destination and identity</h2>
-<p>The key is installed directly as <code>~/.ssh/plonkr-REPOSITORY.key</code> (mode <code>0600</code>) for the selected target user, without an application subdirectory. Identical bytes require no approval. A different existing key triggers a warning and a default-no confirmation. Use <code>--auto-approve</code> to approve replacements without prompting; the warning is still printed. Declining, or running unattended without <code>--auto-approve</code>, preserves the existing key.</p>
-<p>Each keyed repository gets a managed SSH alias, such as <code>your-repo.github.com</code>, in the target user's <code>~/.ssh/config</code>. The alias selects the deploy key, and Git uses it for the clone and for later pulls, so several repositories on one host can each use their own key. Explicit SSH URL ports are kept. Repeated runs update the managed block without duplicating it, and unrelated SSH settings are preserved.</p>
-<pre><code>Host your-repo.github.com
-  HostName github.com
-  IdentityFile ~/.ssh/plonkr-your-repo.key
-  IdentitiesOnly yes</code></pre>
-<h2 id="declaration">Repository declaration</h2>
+<aside class="sidebar" aria-label="Documentation"></aside>
+<main class="article" id="main"><p class="crumbs"><a href="index.html">docs</a> / <span>write profiles</span></p><h1 id="overview">Repository SSH keys</h1>
+<p class="lead">Clone a private repository on the target with a deploy key you already have.</p>
+
+<h2 id="declaration">Declare a repository</h2>
 <pre><code class="language-hcl">repository "your-repo" {
   url  = "git@example.com:team/your-repo.git"
   path = "/srv/your-repo"
   user = "app"
   key  = "/home/operator/.ssh/your-repo"
   ref  = "main"
+}
+
+tasks {
+  task "Clone" {
+    order = 10
+    setup = [repo("your-repo")]
+  }
 }</code></pre>
-<p><code>key</code> is a path on the controller; <code>path</code> and <code>user</code> describe the target. The hostname is a placeholder. A task clones the repository with <code>setup = [repo("your-repo")]</code>. On a Windows controller, write the key path as <code>key = "C:/Users/operator/.ssh/your-repo"</code>. <code>key</code> is only for SSH URLs: an <code>https://</code> repository with a <code>key</code> is rejected. All fields are listed in the <a href="reference.html#repository">profile reference</a>.</p>
-<h2 id="access">What a successful clone requires</h2>
-<ul><li>The repository provider must authorize the matching public key.</li><li>The target user must exist. When the checkout path does not exist and the user cannot create it, Plonkr creates it for that user if the SSH login is root or has passwordless sudo.</li><li>Git and OpenSSH must be available on the target.</li><li>The key must be unencrypted, use LF line endings and end with a newline. These are checked locally before connecting.</li></ul>
-<p>Connecting from your controller to the target and from the target to the repository are separate SSH connections. Copying a repository key does not grant repository permissions. Repository Git connections accept unknown or changed server host keys automatically and do not verify them against <code>known_hosts</code>, including later pulls through the checkout's saved SSH command. The controller-to-target connection keeps your normal OpenSSH host-key policy.</p>
-<h2 id="encryption">Encrypted files</h2>
-<p>The beta rejects encrypted source keys during local preflight, before any connection. Use an unencrypted deploy-key file; its bytes are copied unchanged.</p>
-<h2 id="reruns">Repeat runs</h2>
-<p>An existing checkout of the same repository is verified, not updated: Plonkr does not pull for you. Existing checkouts are moved to the managed SSH alias. An empty existing directory is accepted as a clone target; a non-empty directory that is not the expected repository is refused. Repository authorization, missing software and filesystem permissions can still make the step fail.</p></main>
+<ul>
+<li><code>key</code> is a path on <strong>your computer</strong>. On Windows write it as <code>C:/Users/operator/.ssh/your-repo</code>.</li>
+<li><code>path</code> and <code>user</code> are on the <strong>target</strong>.</li>
+<li><code>key</code> is only for SSH URLs. An <code>https://</code> URL with a key is rejected.</li>
+</ul>
+<p>All fields are in the <a href="reference.html#repository">reference</a>.</p>
+
+<h2 id="destination">Where the key goes</h2>
+<p>Plonkr copies the key byte-for-byte to <code>~/.ssh/plonkr-LABEL.key</code> (mode 0600) for the target user. It never generates, decrypts or re-encodes keys, and the file on your computer is untouched.</p>
+<p>It also writes a managed SSH alias to that user's <code>~/.ssh/config</code>, so several repositories on one Git host can each use their own key:</p>
+<pre><code>Host your-repo.github.com
+  HostName github.com
+  IdentityFile ~/.ssh/plonkr-your-repo.key
+  IdentitiesOnly yes</code></pre>
+<p>Git uses the alias for the clone and for later pulls. Explicit SSH ports are kept, repeated runs update the managed block in place, and your other SSH settings are left alone.</p>
+
+<h2 id="replacing">Replacing a key</h2>
+<p>If the same bytes are already installed, nothing happens. If a different key is there, Plonkr warns and asks (default no). <code>--auto-approve</code> approves the replacement without asking; the warning is still printed. Declining, or running unattended without <code>--auto-approve</code>, keeps the existing key.</p>
+
+<h2 id="access">What a clone needs</h2>
+<ul>
+<li>Your Git provider must accept the matching public key. Copying a key does not grant access.</li>
+<li>The target user must exist. If the checkout folder is missing and the user cannot create it, Plonkr creates it for them when the SSH login is root or has passwordless sudo.</li>
+<li>Git and OpenSSH must be installed on the target.</li>
+<li>The key must be <strong>unencrypted</strong>, use LF line endings and end with a newline. This is checked on your computer before connecting.</li>
+</ul>
+<div class="notice"><p><strong>Host keys:</strong> the target's connection to the Git server accepts unknown or changed host keys automatically, including for later pulls through the checkout's saved SSH command. Your own connection to the target keeps your normal OpenSSH host-key policy.</p></div>
+
+<h2 id="reruns">Running again</h2>
+<p>An existing checkout of the same repository is <strong>verified, not updated</strong>: Plonkr does not pull for you. It is switched to the managed alias. An empty folder is accepted as a clone target; a non-empty folder that is not the expected repository is refused.</p>
+</main>
 <aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">Repository SSH keys</a>
-<a href="#destination">Destination and identity</a>
-<a href="#declaration">Repository declaration</a>
-<a href="#access">What a successful clone requires</a>
-<a href="#encryption">Encrypted files</a>
-<a href="#reruns">Repeat runs</a></nav></aside>
+<a href="#declaration">Declare a repository</a>
+<a href="#destination">Where the key goes</a>
+<a href="#replacing">Replacing a key</a>
+<a href="#access">What a clone needs</a>
+<a href="#reruns">Running again</a></nav></aside>
 </div></div>
-<footer class="site-footer">
+<footer class="site-footer docs-footer">
   <div class="wrap">
-    <div class="foot-base" style="margin-top:0;border-top:0;padding-top:0">
+    <div class="foot-base">
       <span>plonkr · documentation</span>
       <span>Pre-release docs · plonkr.dev</span>
     </div>
