@@ -159,7 +159,7 @@ func TestMultipass(t *testing.T) {
 		t.Fatal("go.mod must declare a full Go version")
 	}
 	t.Log("Guest: installing tools and the module's declared Go version")
-	must(root, "multipass", "exec", vm, "--", "sh", "-ec", "sudo apt-get update -qq && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git openssh-client openssh-server python3 gcc libc6-dev ca-certificates curl")
+	must(root, "multipass", "exec", vm, "--", "sh", "-ec", "sudo apt-get update -qq && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git openssh-client openssh-server python3 gcc libc6-dev ca-certificates curl mariadb-server mariadb-client")
 	must(root, "multipass", "exec", vm, "--", "python3", "/home/ubuntu/plonkr-suite/cli/acceptance/install_go.py", string(version[1]))
 	t.Log("Guest: Linux vet, race suite, build and real SSH acceptance scenarios")
 	must(root, "multipass", "exec", vm, "--", "bash", "-o", "pipefail", "-ec", `cd /home/ubuntu/plonkr-suite/cli

@@ -1,5 +1,14 @@
 # Opt-in Multipass acceptance suite
 
+Beta.13 adds a real MariaDB scenario on the disposable Ubuntu target. It covers
+the shipped example, missing and existing databases/users, password quoting and
+rotation, preservation of existing tables/charset, repeated runs, grants before
+database creation, literal underscores, limited permissions, existing-account
+grants without password changes, missing-account refusal and output/journal
+masking. The harness installs MariaDB server/client only inside its own VM.
+The scenario has been developed against MariaDB 10.11.14 on Ubuntu 24.04;
+other versions and native Windows live SSH remain unverified.
+
 The beta.12 profile-values group exercises `.plonkr` values in graph discovery,
 typed account/GID fields, includes, snippets, argument defaults, flags, locks and
 commands. It checks real SSH execution, output/journal masking and process argv
@@ -156,7 +165,10 @@ timezone and result reporting. The application example is copied into scratch
 and its external repository/key/host-trust placeholders are replaced with fixture
 values; the checked-in example stays unchanged.
 
-The 23 guest scenario groups cover:
+The 25 guest scenario groups cover:
+
+- MariaDB provisioning: the shipped database/user/grant example through real SSH
+  to the local MariaDB server, including existing data and future database rights.
 
 - Proxmox LXC provider: the shipped nested example against a simulated, pinned
   HTTPS API, read-only preview, create/start, idempotent rerun, delayed DHCP
