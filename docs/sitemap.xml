@@ -2,6 +2,8 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url><loc>https://plonkr.dev/</loc></url>
 <url><loc>https://plonkr.dev/guide/</loc></url>
+<url><loc>https://plonkr.dev/guide/install.html</loc></url>
+<url><loc>https://plonkr.dev/guide/cli.html</loc></url>
 <url><loc>https://plonkr.dev/guide/profiles.html</loc></url>
 <url><loc>https://plonkr.dev/guide/configuration.html</loc></url>
 <url><loc>https://plonkr.dev/guide/reference.html</loc></url>
@@ -9,5 +11,8 @@
 <url><loc>https://plonkr.dev/guide/execution.html</loc></url>
 <url><loc>https://plonkr.dev/guide/examples.html</loc></url>
 <url><loc>https://plonkr.dev/guide/variables.html</loc></url>
+<url><loc>https://plonkr.dev/guide/plugins/</loc></url>
+<url><loc>https://plonkr.dev/guide/plugins/proxmox.html</loc></url>
+<url><loc>https://plonkr.dev/guide/plugins/mariadb.html</loc></url>
 <url><loc>https://plonkr.dev/guide/ai.html</loc></url>
 </urlset>

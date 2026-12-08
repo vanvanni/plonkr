@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proxmox LXC plugin — Plonkr</title>
+<meta name="description" content="Create and manage Proxmox LXC containers from a Plonkr profile, then connect to them over SSH.">
+<meta name="theme-color" content="#26262C">
+<link rel="canonical" href="https://plonkr.dev/guide/plugins/proxmox.html">
+<link rel="icon" href="../../assets/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../assets/site.webmanifest">
+<link rel="stylesheet" href="../../assets/site.css">
+<script src="../../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="logo" href="../../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
+    <nav class="nav" id="site-nav" aria-label="Main navigation">
+      <a href="../index.html">Docs</a>
+      <a href="index.html" aria-current="page">Plugins</a>
+      <a href="../examples.html">Examples</a>
+      <a href="https://github.com/vanvanni/plonkr">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="../install.html">Install</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap"><div class="docs-layout">
+<aside class="sidebar" aria-label="Documentation"></aside>
+<main class="article" id="main"><p class="crumbs"><a href="../index.html">docs</a> / <a href="index.html">plugins</a> / <span>proxmox</span></p><h1 id="overview">Proxmox LXC</h1>
+<p class="lead">Create the container, wait for SSH, and configure it, all from one profile.</p>
+<dl class="facts">
+<div><dt>Definition</dt><dd><code>proxmox "LABEL"</code></dd></div>
+<div><dt>Action</dt><dd><code>lxc_create</code></dd></div>
+<div><dt>Runs</dt><dd>Controller → Proxmox API</dd></div>
+<div><dt>Since</dt><dd><code>2026.12.0-beta.2</code></dd></div>
+</dl>
+<p>Load <code>plugin "proxmox"</code>, define <code>proxmox "web"</code> with <code>action = "lxc_create"</code>, and call <code>proxmox("web")</code> in setup. This remains a managed-object action: reruns reconcile matching containers; unrelated objects are refused. Only LXC is supported in this first provider.</p>
+<div class="notice"><p><strong>Verified on:</strong> creation, static/DHCP discovery, repeat runs, updates and SSH have been exercised on Proxmox VE 9.2.21 with Ubuntu 26.04 from a Windows controller. Other versions remain unverified.</p></div>
+<h2 id="quick-start">Quick start</h2>
+<pre><code class="language-hcl">plugin "proxmox" {
+  endpoint     = "https://pve.lan:8006"
+  token_id     = "plonkr@pve!deploy"
+  token_secret = plonk.proxmox_token
+}
+
+proxmox "web" {
+  action      = "lxc_create"
+  node        = "pve1"
+  vmid        = 120
+  template    = "local:vztmpl/ubuntu-26.04-standard_REPLACE_amd64.tar.zst"
+  cores       = 2
+  memory      = 2048
+  nesting     = true
+  rootfs      = { storage = "local-lvm", size = 16 }
+  network     = { bridge = "vmbr0", ip = "dhcp" }
+  public_keys = ["ssh-ed25519 REPLACE-WITH-YOUR-COMPLETE-PUBLIC-KEY"]
+}
+
+tasks {
+  task "Container" {
+    order = 10
+    setup = [proxmox("web")]
+  }
+  task "Connect" {
+    order = 20
+    ssh_connect {
+      source  = "proxmox.web"
+      user    = "root"
+      timeout = "3m"
+    }
+  }
+  task "Configure" {
+    order  = 30
+    script = ["hostname", "id"]
+  }
+}</code></pre>
+<p>Replace the endpoint, node, unused VMID, exact downloaded template volume ID, storage, bridge and public key. Keep <code>proxmox_token = "YOUR-SECRET"</code> in a private, Git-ignored <code>.plonkr</code> in the setup directory. Run <code>plonk validate web</code>, <code>plonk run web --dry-run</code>, then <code>plonk run web</code>. No HOST argument is needed.</p>
+<p>The <a href="https://github.com/vanvanni/plonkr/tree/prerelease/examples/proxmox">complete example</a> in the repository also covers template download and API-token permissions.</p>
+<h2 id="settings">Plugin settings</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Plugin setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>endpoint</code></td><td>required</td><td>HTTPS origin, optionally ending in <code>/api2/json</code>; no credentials, query or fragment.</td></tr>
+<tr><td><code>token_id</code>, <code>token_secret</code></td><td>required</td><td>Full <code>USER@REALM!TOKEN</code> ID and sensitive secret. API authorization is separate from SSH login.</td></tr>
+<tr><td><code>tls_fingerprint</code></td><td>system CAs</td><td>Optional SHA-256 leaf certificate pin (hex, optional colons), replacing CA/hostname validation. Verify through a trusted channel. Cannot be combined with insecure = true.</td></tr>
+<tr><td><code>insecure</code></td><td><code>false</code></td><td>Since 2026.12.0-beta.10: set true to disable HTTPS certificate and hostname verification without a trust prompt. Traffic stays encrypted but server identity is not verified. Cannot be combined with tls_fingerprint.</td></tr>
+<tr><td><code>timeout</code></td><td><code>"10m"</code></td><td>Per-operation API deadline, 1s–1h. Each HTTP request also has a 30s limit.</td></tr>
+</tbody></table></div>
+<h2 id="tls">HTTPS certificate trust</h2>
+<p>Since <strong>2026.12.0-beta.9</strong>, a certificate that fails system CA/hostname validation offers a default-no trust prompt in a terminal. Verify the displayed SHA-256 fingerprint through a trusted channel. Approval pins that exact certificate for the run before API credentials or HTTP requests are sent; a later certificate change fails. Profiles and system trust stay unchanged. A configured <code>tls_fingerprint</code> mismatch never offers an override. Neither <code>--auto-approve</code> nor <code>--force</code> approves HTTPS identity. Unattended runs require CA trust, a verified pin, or explicit <code>insecure = true</code>. Offline validation does not connect; API dry-run previews can prompt because they read Proxmox. Only the failed TLS handshake is retried after approval; sent mutations are never retried automatically.</p>
+<h2 id="attributes">LXC attributes</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>LXC attribute</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>action</code></td><td>required</td><td><code>"lxc_create"</code>.</td></tr>
+<tr><td><code>node</code>, <code>vmid</code></td><td>required, static</td><td>Node name and cluster-wide integer ID, 100–999999999. Conflicting type/node/identity is refused.</td></tr>
+<tr><td><code>template</code></td><td>required</td><td>Existing <code>STORAGE:vztmpl/FILENAME</code>. No automatic download. Changes force replacement.</td></tr>
+<tr><td><code>hostname</code></td><td>definition label</td><td>Valid DNS hostname.</td></tr>
+<tr><td><code>cores</code>, <code>memory</code></td><td>required</td><td>CPU count (1–8192), RAM in MiB (16–1073741824).</td></tr>
+<tr><td><code>rootfs</code></td><td>required</td><td>Object with <code>storage</code> and whole-GiB <code>size</code> (1–1048576). Storage or size changes force replacement in this version.</td></tr>
+<tr><td><code>network</code></td><td>required</td><td>Object with <code>bridge</code>, <code>ip</code> (<code>"dhcp"</code> or static IPv4 CIDR), and optional static <code>gateway</code>. Manages <code>net0</code> with optional guest interface <code>name</code> (default <code>"eth0"</code>) and VLAN <code>tag</code> (1–4094). Omit <code>tag</code> to leave it unmanaged, or set it to <code>0</code> to clear it. Other network options and interfaces are retained.</td></tr>
+<tr><td><code>public_keys</code></td><td>required</td><td>One or more full OpenSSH public keys without options, injected for root. Changed keys force replacement; comments/order are ignored. Guest-side key edits are not detected.</td></tr>
+<tr><td><code>root_password</code></td><td>optional, sensitive</td><td>Initial guest root password. Reference a private <code>.plonkr</code> value, for example <code>plonk.proxmox.root_password</code>. It is sent only at creation and does not rotate passwords, enable SSH password login, or replace public keys.</td></tr>
+<tr><td><code>unprivileged</code></td><td><code>true</code></td><td>Privilege mode. Changes force replacement.</td></tr>
+<tr><td><code>nesting</code></td><td><code>false</code></td><td>Enable container nesting. Changes may require a manual restart.</td></tr>
+<tr><td><code>start</code></td><td><code>true</code></td><td>Ensure running. False leaves runtime state alone; it never stops an existing container.</td></tr>
+<tr><td><code>start_on_boot</code></td><td>optional</td><td>Whether Proxmox starts the container when the node boots. Independent of <code>start</code>. If omitted, new containers use the Proxmox default (off) and existing settings are left unchanged.</td></tr>
+<tr><td><code>ensure</code></td><td><code>"present"</code></td><td>Use <code>"absent"</code> for explicit deletion with approval.</td></tr>
+</tbody></table></div>
+<p><code>network.name</code>, <code>network.tag</code>, <code>root_password</code>, and <code>start_on_boot</code> are available since <code>2026.12.0-beta.5</code>. These options have been tested against a simulated API, not a live Proxmox node.</p>
+<p>VS Code extension 0.1.4 offers completion and hover help for these fields, including inside the <code>network</code> object. The password completion inserts a <code>plonk</code> variable reference, not a credential.</p>
+<h2 id="networking">Networking and discovery</h2>
+<p>For static networking use <code>network = { bridge = "vmbr0", ip = "192.168.1.120/24", gateway = "192.168.1.1" }</code>; keep the same connection task. DHCP discovery polls Proxmox's runtime interfaces API, accepting legacy <code>inet</code> and newer <code>ip-addresses</code> formats. It selects usable IPv4 on the configured interface, ignores loopback/link-local/IPv6, and refuses multiple candidates. No guest agent or hypervisor SSH is needed. Discovery and authenticated SSH share the connection timeout.</p>
+<h2 id="access">Access and permissions</h2>
+<p>Your controller needs a route to the guest and the matching private key in OpenSSH configuration or its agent. The template must provide sshd and root key login. The provider never sends SSH private keys, and existing SSH host-key policy is retained. The API token needs audit/allocation/configuration/power permissions for the intended VMIDs, template and rootfs storage access, and bridge/SDN access as applicable. Privileged containers need additional rights. Consult your installed Proxmox version's <a href="https://pve.proxmox.com/pve-docs/api-viewer/">API viewer</a>; token ACLs are intersected with user ACLs when privilege separation is enabled.</p>
+<h2 id="changes">How changes are applied</h2>
+<p>Keep the versioned Plonkr marker in the container description. It records the definition label, template and public-key hash; unmanaged existing containers are not adopted. CPU, RAM, hostname, network, nesting and boot startup changes use a configuration digest guard. Pending restart changes fail with guidance; no automatic restart occurs. Approved deletion/replacement gracefully shuts down running containers with a 60s timeout and no forced stop. Replacement deletes before creating; no rollback or controller state file exists. Concurrent operations against the same container are unsupported.</p>
+<p>Dry runs read the API without mutation, DHCP discovery or SSH. Failed requests stop the run; mutations are not automatically retried. Cancellation may leave a Proxmox task running: inspect the server before retrying after a timeout or lost response.</p>
+<h2 id="warnings">Proxmox warnings</h2>
+<p>A completed task with <code>WARNINGS: N</code> is successful. Plonkr shows its warning count and available warning details, then continues. For creation with a root password, Plonkr reports only the warning count and leaves details in Proxmox. Failures still stop the run. Ubuntu 26.04's systemd 259 triggers a nesting warning from Proxmox, so the example explicitly enables <code>nesting = true</code>.</p>
+</main>
+<aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">Proxmox LXC</a>
+<a href="#quick-start">Quick start</a>
+<a href="#settings">Plugin settings</a>
+<a href="#tls">HTTPS certificate trust</a>
+<a href="#attributes">LXC attributes</a>
+<a href="#networking">Networking and discovery</a>
+<a href="#access">Access and permissions</a>
+<a href="#changes">How changes are applied</a>
+<a href="#warnings">Proxmox warnings</a></nav></aside>
+</div></div>
+<footer class="site-footer docs-footer">
+  <div class="wrap">
+    <div class="foot-base">
+      <span>plonkr · documentation</span>
+      <span>Pre-release docs · plonkr.dev</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
