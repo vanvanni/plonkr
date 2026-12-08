@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/zclconf/go-cty/cty"
 )
 
 const maxSteps = 10_000
@@ -42,7 +43,7 @@ var profileSchema = hcl.BodySchema{
 
 var taskSchema = hcl.BodySchema{
 	Attributes: []hcl.AttributeSchema{{Name: "order"}, {Name: "bypass"}, {Name: "setup"}, {Name: "script"}},
-	Blocks:     []hcl.BlockHeaderSchema{{Type: "lock"}, {Type: "ssh_connect"}},
+	Blocks:     []hcl.BlockHeaderSchema{{Type: "lock"}, {Type: "ssh_connect"}, {Type: "mariadb_connect"}},
 }
 
 // Parse compiles a profile from source. File references resolve relative to filename.
@@ -293,14 +294,22 @@ func (l *profileLoader) compileTask(block *hcl.Block, plan *Plan, limit int) (Ta
 			var step Step
 			step, err = decodeSSHConnect(child, l.base)
 			task.Steps = append(task.Steps, step)
+		case "mariadb_connect":
+			task.Steps = append(task.Steps, mariaDBStep("connect", map[string]cty.Value{}))
 		}
 		if err != nil {
 			return Task{}, fmt.Errorf("%s: %s: %w", child.DefRange, child.Type, err)
 		}
 	}
 	if seenBlocks["ssh_connect"] {
-		if attrs["setup"] != nil || attrs["script"] != nil || seenBlocks["lock"] {
+		if attrs["setup"] != nil || attrs["script"] != nil || seenBlocks["lock"] || seenBlocks["mariadb_connect"] {
 			return Task{}, fmt.Errorf("ssh_connect must be in its own task without setup, script or lock")
+		}
+		return task, nil
+	}
+	if seenBlocks["mariadb_connect"] {
+		if attrs["setup"] != nil || attrs["script"] != nil || seenBlocks["lock"] {
+			return Task{}, fmt.Errorf("mariadb_connect must be in its own task without setup, script or lock")
 		}
 		return task, nil
 	}

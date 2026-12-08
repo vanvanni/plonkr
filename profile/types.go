@@ -44,16 +44,18 @@ func (o Op) String() string {
 
 // Step is one compiled action inside a task.
 type Step struct {
-	Plugin     string
-	Phase      Phase
-	Op         Op
-	Text       string
-	Resource   string
-	Flags      []string
-	Color      string // Local presentation color for OpLog steps only.
-	Duration   time.Duration
-	Interval   time.Duration
-	Connection *SSHConnect // Only for OpSSHConnect.
+	call           *pluginCall
+	RequiresTarget bool
+	Plugin         string
+	Phase          Phase
+	Op             Op
+	Text           string
+	Resource       string
+	Flags          []string
+	Color          string // Local presentation color for OpLog steps only.
+	Duration       time.Duration
+	Interval       time.Duration
+	Connection     *SSHConnect // Only for OpSSHConnect.
 }
 
 // MissingFlags returns any required flags not enabled in enabled.

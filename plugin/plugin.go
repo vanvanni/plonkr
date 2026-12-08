@@ -14,6 +14,7 @@ import (
 type Attribute struct {
 	Name                                 string
 	Required, Static, Sensitive, Replace bool
+	Members                              []Attribute // Schema of objects in a list.
 }
 type Change struct{ Attribute, From, To string }
 type Approval struct{ Plugin, Definition, Action string }
@@ -33,13 +34,14 @@ type Run[C any] struct {
 	reason  func(string)
 }
 type Spec[C any] struct {
-	Name, Summary string
-	Settings      []Attribute
-	Configure     func(*Decoder) (C, error)
-	Connect       func(context.Context, C) error
-	Close         func(C) error
-	Objects       []Object[C]
-	Actions       []Action[C]
+	Name, Summary  string
+	RequiresTarget bool
+	Settings       []Attribute
+	Configure      func(*Decoder) (C, error)
+	Connect        func(context.Context, C) error
+	Close          func(C) error
+	Objects        []Object[C]
+	Actions        []Action[C]
 }
 type ObjectSpec[C, T any] struct {
 	Name       string
@@ -70,11 +72,12 @@ type action[C any] struct {
 	ssh           func(context.Context, C, any) (SSHConfig, error)
 }
 type Plugin struct {
-	Name, Summary string
-	Settings      []Attribute
-	actions       map[string]ActionInfo
-	configure     func(*Decoder) (*Session, error)
-	valid         bool
+	Name, Summary  string
+	RequiresTarget bool
+	Settings       []Attribute
+	actions        map[string]ActionInfo
+	configure      func(*Decoder) (*Session, error)
+	valid          bool
 }
 type ActionInfo struct {
 	Name       string
@@ -225,7 +228,7 @@ func New[C any](spec Spec[C]) Plugin {
 		all[a.name] = a
 		valid = valid && a.valid
 	}
-	p := Plugin{Name: spec.Name, Summary: spec.Summary, Settings: slices.Clone(spec.Settings), valid: valid, actions: map[string]ActionInfo{}}
+	p := Plugin{Name: spec.Name, Summary: spec.Summary, RequiresTarget: spec.RequiresTarget, Settings: slices.Clone(spec.Settings), valid: valid, actions: map[string]ActionInfo{}}
 	for n, a := range all {
 		p.actions[n] = ActionInfo{Name: n, Attributes: slices.Clone(a.attrs), Object: a.object, SSH: a.ssh != nil, decode: a.decode}
 	}
