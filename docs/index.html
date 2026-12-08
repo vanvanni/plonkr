@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Plonkr: make every new machine yours</title>
 <meta name="description" content="Plonkr is a CLI project for configuring machines that already exist, over SSH, so you stop retyping the same setup. The command is plonk. In development.">
-<meta name="theme-color" content="#0D0E12">
+<meta name="theme-color" content="#26262C">
 <meta property="og:title" content="Plonkr: make every new machine yours">
 <meta property="og:description" content="Configure existing machines over SSH. A CLI project in development.">
 <meta property="og:type" content="website">
@@ -32,6 +32,7 @@
       <a href="#how">How it goes</a>
       <a href="#scope">Scope</a>
       <a href="#status">Status</a>
+      <a href="guide/plugins/index.html">Plugins</a>
       <a class="btn btn-primary btn-sm" href="guide/index.html">Docs</a>
     </nav>
   </div>
@@ -186,10 +187,23 @@
           <h3>It isn’t</h3>
           <ul>
             <li><strong>A way to create machines.</strong> Keep using whatever you use now.</li>
-            <li><strong>Stable.</strong> It’s a beta. You can <a href="guide/index.html#installation">install the latest prerelease</a>, but interfaces may change.</li>
+            <li><strong>Stable.</strong> It’s a beta. You can <a href="guide/install.html">install the latest prerelease</a>, but interfaces may change.</li>
             <li><strong>For every system.</strong> Managed setup targets Linux, and service units need systemd.</li>
           </ul>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="plugins" aria-labelledby="plugins-title">
+    <div class="wrap">
+      <p class="kicker">plugins</p>
+      <h2 id="plugins-title">Reach past the machine.</h2>
+      <p class="sub">Plugins are compiled into <code>plonk</code>. Create the container and the database in the same profile that configures the machine.</p>
+      <div class="plugin-grid">
+        <a class="plugin-card" href="guide/plugins/proxmox.html"><div class="plugin-card-head"><span class="plugin-icon" aria-hidden="true">PX</span><div><h3>Proxmox LXC</h3><span class="block">plugin "proxmox"</span></div></div><p>Create and update LXC containers through the Proxmox API, then connect over SSH.</p><span class="more">Read the docs <span class="arrow" aria-hidden="true">→</span></span></a>
+        <a class="plugin-card" href="guide/plugins/mariadb.html"><div class="plugin-card-head"><span class="plugin-icon" aria-hidden="true">DB</span><div><h3>MariaDB</h3><span class="block">plugin "mariadb"</span></div></div><p>Provision databases, users and grants on the target, without touching existing data.</p><span class="more">Read the docs <span class="arrow" aria-hidden="true">→</span></span></a>
+        <a class="plugin-card soon" href="guide/plugins/index.html"><div class="plugin-card-head"><span class="plugin-icon" aria-hidden="true">+</span><div><h3>All plugins</h3><span class="block">plonkr.dev/guide/plugins</span></div></div><p>How plugins load, preview and ask for approval before destructive changes.</p><span class="more">See the catalog <span class="arrow" aria-hidden="true">→</span></span></a>
       </div>
     </div>
   </section>
@@ -200,7 +214,7 @@
       <p class="sub">The core setup workflow is implemented and tested. Plonkr is in beta; stable release readiness is still being verified.</p>
       <ol class="log">
         <li><span class="state done">Settled</span><div><h3>Name and command</h3><p>The project is Plonkr. You type <code>plonk</code>.</p></div></li>
-        <li><span class="state done">Approved</span><div><h3>Look and feel</h3><p>The mark, the violet and graphite palette, and this site.</p></div></li>
+        <li><span class="state done">Approved</span><div><h3>Look and feel</h3><p>The mark, the dark grey palette with purple and violet, and this site.</p></div></li>
         <li><span class="state done">Tested</span><div><h3>Core implementation</h3><p>Configuration, SSH setup and repository keys are covered by disposable Ubuntu acceptance tests.</p></div></li>
         <li><span class="state now">Beta</span><div><h3>2026.12.0-beta.14</h3><p>Declare MariaDB users once, then create databases and accounts with simple task calls and an optional socket access check. Existing data stays intact and passwords travel through SSH input. No stable release is available yet.</p></div></li>
       </ol>
@@ -232,11 +246,11 @@
       </div>
       <div class="foot-col">
         <h4>This page</h4>
-        <ul><li><a href="#compare">The problem</a></li><li><a href="#how">How it goes</a></li><li><a href="#scope">Scope</a></li><li><a href="#status">Status</a></li></ul>
+        <ul><li><a href="#compare">The problem</a></li><li><a href="#how">How it goes</a></li><li><a href="#scope">Scope</a></li><li><a href="#plugins">Plugins</a></li><li><a href="#status">Status</a></li></ul>
       </div>
       <div class="foot-col">
         <h4>Docs</h4>
-        <ul><li><a href="guide/index.html">Project guide</a></li><li><a href="guide/index.html#installation">Installation</a></li><li><a href="guide/index.html#reference">Command reference</a></li><li><a href="guide/index.html#release">Road to the first stable release</a></li></ul>
+        <ul><li><a href="guide/index.html">Project guide</a></li><li><a href="guide/install.html">Installation</a></li><li><a href="guide/cli.html">Commands</a></li><li><a href="guide/plugins/index.html">Plugins</a></li><li><a href="guide/index.html#release">Road to the first stable release</a></li></ul>
       </div>
       <div class="foot-col">
         <h4>Names</h4>

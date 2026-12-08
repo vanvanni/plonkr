@@ -14,7 +14,8 @@ export const recipeFiles = [
   'examples/ai/ansible/snippets/nginx.pnk',
   'examples/ai/ansible/scripts/install-nginx.sh',
 ];
-const guides = ['profiles', 'configuration', 'reference', 'repositories', 'execution', 'variables'];
+const guides = ['profiles', 'configuration', 'reference', 'repositories', 'execution', 'variables',
+  'plugins/index', 'plugins/proxmox', 'plugins/mariadb'];
 export const packInputs = [
   'cmd/version.go', 'CLI.md', 'docs/ai/index.md', 'docs/ai/migration.md',
   'docs/ai/plonkr/SKILL.md', ...guides.map(n => `docs/guide/${n}.html`),
@@ -65,7 +66,7 @@ export async function aiFiles(root) {
     output.set(path, contents.get(`docs/${path}`));
   }
   const sections = [
-    `# Plonkr complete AI context\n\nDocumented CLI version: ${version}\n\nGenerated from explicit public sources in this checkout. Read the version with\nplonk version before applying examples. Beta interfaces may change. The website\ntracks its deployed branch; use the matching Git tag for another version.\nValidation is not proof of live behavior or Ansible equivalence.\n\nContents: usage and assistant workflow; migration mappings; CLI manual; profile\nlocations, configuration, full reference, repository access, execution, variables;\ncomplete recipe files. Each section is labeled with its repository source path.`,
+    `# Plonkr complete AI context\n\nDocumented CLI version: ${version}\n\nGenerated from explicit public sources in this checkout. Read the version with\nplonk version before applying examples. Beta interfaces may change. The website\ntracks its deployed branch; use the matching Git tag for another version.\nValidation is not proof of live behavior or Ansible equivalence.\n\nContents: usage and assistant workflow; migration mappings; CLI manual; profile\nlocations, configuration, full reference, repository access, execution, variables,\nplugin catalog and plugin pages;\ncomplete recipe files. Each section is labeled with its repository source path.`,
   ];
   for (const path of ['docs/ai/index.md', 'docs/ai/migration.md', 'CLI.md',
     ...guides.map(n => `docs/guide/${n}.html`), ...recipeFiles]) {

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Configuration and tasks — Plonkr</title>
-<meta name="description" content="Automatic and explicit user and group creation, tasks, phases and ordering in Plonkr profiles.">
-<meta name="theme-color" content="#0D0E12">
+<title>Accounts and tasks — Plonkr</title>
+<meta name="description" content="Declare users, groups and the timezone, then order setup work into tasks with setup and script phases.">
+<meta name="theme-color" content="#26262C">
 <link rel="canonical" href="https://plonkr.dev/guide/configuration.html">
 <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
@@ -21,30 +21,20 @@
     <a class="logo" href="../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
     <nav class="nav" id="site-nav" aria-label="Main navigation">
-      <a href="../index.html#compare">The problem</a>
-      <a href="../index.html#how">How it goes</a>
-      <a href="../index.html#status">Status</a>
       <a href="index.html" aria-current="page">Docs</a>
+      <a href="plugins/index.html">Plugins</a>
+      <a href="examples.html">Examples</a>
+      <a href="https://github.com/vanvanni/plonkr">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="install.html">Install</a>
     </nav>
   </div>
 </header>
 <div class="wrap"><div class="docs-layout">
-<aside class="sidebar" aria-label="Documentation"><h4>Documentation</h4><nav><a href="index.html">Guide</a>
-<a href="profiles.html">Profiles and locations</a>
-<a href="configuration.html" aria-current="page">Configuration and tasks</a>
-<a href="reference.html">Profile reference</a>
-<a href="repositories.html">Repository SSH keys</a>
-<a href="execution.html">Execution and results</a>
-<a href="examples.html">Examples</a>
-<a href="ai.html">AI assistants</a></nav></aside>
-<main class="article" id="main"><p class="kicker">docs / beta — no stable release yet</p><h1 id="overview">Configuration and tasks</h1>
-<p class="lead">Describe the machine's accounts separately from its ordered setup work.</p><p>A profile has a <code>configuration</code> block for accounts and the timezone, and a <code>tasks</code> block for ordered work. Every key is listed in the <a href="reference.html">profile reference</a>.</p>
-<h2 id="creation">Automatic and explicit creation</h2>
-<p>Users and groups declared in <code>configuration</code> are created automatically unless they set <code>create = false</code>. The same rule applies to both. Automatic resources and the timezone form a first task called <strong>Configuration</strong>, which runs groups, then users, then the timezone, before your own tasks. With an explicit <a href="reference.html#waiting"><code>ssh_connect</code></a> task, Configuration runs immediately after connection instead.</p>
-<p><code>create = false</code> means “do not create automatically”. A task can still create that resource at a chosen point with <code>group("NAME")</code> or <code>user("NAME")</code>. A user created automatically cannot list a group declared with <code>create = false</code> in its <code>groups</code>, because that group may not exist yet.</p>
-<p>Runs can be repeated. An existing group is accepted, as long as its GID matches a declared <code>gid</code>. An existing user is accepted when its home directory and shell match the declared values; otherwise the step fails rather than changing the account. Supplementary groups and public keys are added on every run. Plonkr never modifies a UID 0 account.</p>
-<h2 id="users">Users and groups</h2>
-<p>A user has a name and optional <code>service</code>, <code>home</code>, <code>shell</code>, <code>groups</code> and <code>public_keys</code>. A service account defaults to <code>/var/lib/NAME</code> and <code>/usr/sbin/nologin</code> and is created as a system account; other users default to <code>/home/NAME</code> and <code>/bin/bash</code>. A group has a name and an optional fixed <code>gid</code>.</p>
+<aside class="sidebar" aria-label="Documentation"></aside>
+<main class="article" id="main"><p class="crumbs"><a href="index.html">docs</a> / <span>write profiles</span></p><h1 id="overview">Accounts and tasks</h1>
+<p class="lead">A profile describes the machine's accounts in <code>configuration</code> and its setup work in <code>tasks</code>.</p>
+
+<h2 id="users">Users, groups and timezone</h2>
 <pre><code class="language-hcl">configuration {
   groups = [
     { name = "app" },
@@ -56,9 +46,34 @@
   ]
   timezone = "UTC"
 }</code></pre>
-<p>Here <code>app</code> is created automatically by the Configuration task. The <code>reports</code> group and <code>reporter</code> user wait for an explicit setup operation. Public keys grant login access to the target; repository deploy keys serve a different purpose.</p>
-<h2 id="tasks">Named tasks and phases</h2>
-<p>Tasks are named and carry a unique numeric <code>order</code>. A task can contain managed <code>setup</code> operations, <code>script</code> shell commands, or both. A dedicated <code>ssh_connect</code> task may instead select the target during execution. Within a task, all setup steps run before all script steps, wherever the keys appear.</p>
+<ul>
+<li>A <strong>group</strong> has a <code>name</code> and an optional fixed <code>gid</code>.</li>
+<li>A <strong>user</strong> has a <code>name</code> and optional <code>service</code>, <code>home</code>, <code>shell</code>, <code>groups</code> and <code>public_keys</code>.</li>
+<li>A <strong>service account</strong> (<code>service = true</code>) is a system account with home <code>/var/lib/NAME</code> and shell <code>/usr/sbin/nologin</code>. Other users get <code>/home/NAME</code> and <code>/bin/bash</code>.</li>
+<li><code>public_keys</code> allow login to the target as that user. They are unrelated to <a href="repositories.html">repository deploy keys</a>.</li>
+</ul>
+<p>Every field is listed in the <a href="reference.html#configuration">reference</a>.</p>
+
+<h2 id="creation">Automatic or on demand</h2>
+<p>Declared users and groups are created <strong>automatically</strong>, together with the timezone, in a first task called <strong>Configuration</strong>: groups, then users, then the timezone.</p>
+<p>Set <code>create = false</code> to create one <strong>on demand</strong> instead, at a point you choose, with <code>group("NAME")</code> or <code>user("NAME")</code> in a task. An automatic user cannot list an on-demand group in its <code>groups</code>, because that group may not exist yet.</p>
+
+<h2 id="reruns">Running again</h2>
+<ul>
+<li>An existing group is accepted. If you declared a <code>gid</code>, it must match.</li>
+<li>An existing user is accepted if its home and shell match. Otherwise the step fails rather than changing the account.</li>
+<li>Supplementary groups and public keys are added on every run; nothing is removed.</li>
+<li>Plonkr never modifies a UID 0 account.</li>
+</ul>
+
+<h2 id="tasks">Tasks</h2>
+<p>Each task has a name and a unique <code>order</code>. It holds two lists:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>List</th><th>Runs</th><th>Accepts</th></tr></thead><tbody>
+<tr><td><code>setup</code></td><td>first</td><td>Managed operations: <code>group()</code>, <code>user()</code>, <code>repo()</code>, <code>unit()</code> and plugin calls.</td></tr>
+<tr><td><code>script</code></td><td>second</td><td>Shell command strings, <code>run()</code> snippets, <code>script()</code> files and the MariaDB task functions.</td></tr>
+</tbody></table></div>
+<p><code>flag()</code>, <code>log()</code> and <code>wait()</code> work in both. Putting a step in the wrong list is an error when the profile loads.</p>
 <pre><code class="language-hcl">tasks {
   task "Prepare reports account" {
     order  = 10
@@ -66,24 +81,44 @@
     script = ["echo reports-account-ready"]
   }
 }</code></pre>
-<p>The phase boundary is enforced when the profile loads: <code>group()</code>, <code>user()</code>, <code>repo()</code> and <code>unit()</code> belong in <code>setup</code>, and shell strings and <code>run()</code> snippet calls belong in <code>script</code>. <code>flag()</code>, <code>log()</code> and <code>wait()</code> work in both. Each shell string runs in its own remote shell, so a <code>cd</code> does not carry over to the next one.</p>
-<p>A task can also be skipped: set <code>bypass = true</code>, pass <code>--bypass "NAME"</code> for one run, or add a <a href="reference.html#lock">lock</a> so it is bypassed once the target already matches.</p>
-<h2 id="ordering">Ordering</h2>
-<p>With an existing HOST and no explicit connection task, a run executes in this order:</p>
-<ol><li>The Configuration tasks of included profiles, then this profile's own Configuration task.</li><li>Tasks of included profiles, in their own order.</li><li>This profile's tasks, in ascending <code>order</code>.</li></ol>
-<p>With <code>ssh_connect</code>, put machine creation and the connection task in the selected profile. The order becomes:</p>
-<ol><li>The selected profile's controller tasks before <code>ssh_connect</code>, then the connection itself.</li><li>All automatic Configuration tasks.</li><li>Tasks from included profiles, in their existing depth-first, listed order, once per profile.</li><li>The selected profile's remaining tasks.</li></ol>
-<p>Included profiles always run after the explicit connection. A connection declared inside an included profile is rejected. Task <code>order</code> values sort within each profile, not across profiles.</p>
-<p>Within a task, setup comes before script. Work runs one step at a time and stops at the first failure, so a script never runs after its task's setup failed. See <a href="execution.html">execution and results</a> for what happens next, and <a href="reference.html#include">includes</a> for how shared profiles merge.</p></main>
-<aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">Configuration and tasks</a>
-<a href="#creation">Automatic and explicit creation</a>
-<a href="#users">Users and groups</a>
-<a href="#tasks">Named tasks and phases</a>
-<a href="#ordering">Ordering</a></nav></aside>
+<div class="notice"><p><strong>Each shell string runs in its own shell.</strong> A <code>cd</code> or variable set in one string does not carry into the next. Keep dependent commands in one string, or use a script file.</p></div>
+<p>A task can also be a standalone <code>ssh_connect</code> block (pick the target at runtime) or <code>mariadb_connect</code> block (check database access). Those tasks contain nothing else.</p>
+
+<h2 id="skipping">Skipping tasks</h2>
+<ul>
+<li><code>bypass = true</code> skips a task every time.</li>
+<li><code>plonk run … --bypass "NAME"</code> skips it for one run.</li>
+<li>A <a href="reference.html#lock"><code>lock</code></a> skips it once the target already matches.</li>
+<li><code>flag("NAME", …)</code> runs individual steps only when <code>--NAME</code> is passed.</li>
+</ul>
+
+<h2 id="ordering">Run order</h2>
+<p>With a HOST on the command line:</p>
+<ol>
+<li>Configuration tasks of included profiles, then this profile's Configuration task.</li>
+<li>Tasks of included profiles, in their own order.</li>
+<li>This profile's tasks, by ascending <code>order</code>.</li>
+</ol>
+<p>With an <code>ssh_connect</code> task in the selected profile:</p>
+<ol>
+<li>The selected profile's tasks before the connection (for example creating the machine), then the connection.</li>
+<li>All Configuration tasks.</li>
+<li>Tasks from included profiles, depth first in listed order, once per profile.</li>
+<li>The selected profile's remaining tasks.</li>
+</ol>
+<p><code>order</code> values sort within one profile, never across profiles. A connection declared in an included profile is rejected. Within a task, <code>setup</code> runs before <code>script</code>, one step at a time, and the run stops at the first failure.</p>
+</main>
+<aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">Accounts and tasks</a>
+<a href="#users">Users, groups, timezone</a>
+<a href="#creation">Automatic or on demand</a>
+<a href="#reruns">Running again</a>
+<a href="#tasks">Tasks</a>
+<a href="#skipping">Skipping tasks</a>
+<a href="#ordering">Run order</a></nav></aside>
 </div></div>
-<footer class="site-footer">
+<footer class="site-footer docs-footer">
   <div class="wrap">
-    <div class="foot-base" style="margin-top:0;border-top:0;padding-top:0">
+    <div class="foot-base">
       <span>plonkr · documentation</span>
       <span>Pre-release docs · plonkr.dev</span>
     </div>
