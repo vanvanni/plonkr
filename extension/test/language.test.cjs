@@ -78,11 +78,11 @@ test('outline spans blocks and ignores fake blocks inside commands', () => {
   assert.equal(text.slice(symbols[1].start, symbols[1].end), 'task "real" { script = ["task fake { }"] }');
 });
 
-test('offers MariaDB connection and simple script calls as unreleased syntax', () => {
+test('offers MariaDB connection and simple script calls with beta.14 compatibility', () => {
   assert.ok(suggestions('tasks { task "x" {\n').some(x => x.name === 'mariadb_connect' && x.kind === 'block'));
   const calls = suggestions('tasks { task "x" { script = [');
   for (const name of ['mariadb_create_database', 'mariadb_create_users', 'mariadb_create_user']) {
-    assert.ok(calls.some(x => x.name === name && x.detail.startsWith('Unreleased:')));
+    assert.ok(calls.some(x => x.name === name && x.detail.startsWith('CLI beta.14+:')));
   }
   assert.equal(calls.find(x => x.name === 'mariadb_create_users').insert, 'mariadb_create_users()');
   assert.ok(suggestions('plugin "mariadb" {\n').some(x => x.name === 'users' && /sensitive password/.test(x.detail)));

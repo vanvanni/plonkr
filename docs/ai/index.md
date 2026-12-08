@@ -67,7 +67,7 @@ worked translations with stated limits, not a general equivalence guarantee.
 Maintainers: run `npm run check:ai` with Node.js 24+ and the repository's Go
 toolchain available. It builds a temporary CLI and checks the recipe profiles with
 credential discovery disabled, supplying a temporary synthetic token for offline
-Proxmox validation and a synthetic password for MariaDB validation/preview. MariaDB actions require CLI beta.13+ and target root socket authentication; grants are additive and support future databases. The included `simple.pnk` syntax is unreleased and requires a build of current source; do not generate its calls for beta.13 binaries. The check does not preview the Proxmox API. `npm run check` checks website packaging;
+Proxmox validation and a synthetic password for MariaDB validation/preview. MariaDB actions require CLI beta.13+ and target root socket authentication; grants are additive and support future databases. The included `simple.pnk` syntax requires beta.14+; do not generate its calls for beta.13 binaries. The check does not preview the Proxmox API. `npm run check` checks website packaging;
 `npm run build` writes the published context and skill under `dist/`.
 The context is generated from an explicit public-file list in
 `scripts/ai-docs.mjs`; it never crawls a user's setup or workspace. Update that
