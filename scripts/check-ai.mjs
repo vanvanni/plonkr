@@ -25,6 +25,7 @@ try {
     ['examples', 'arguments.hcl', ['--arg', 'app_name=api', '--arg', 'port=9000'], ['api', '9000']],
     ['examples/proxmox', 'web.hcl', [], ['proxmox']],
     ['examples/mariadb', 'main.pnk', [], ['mariadb']],
+    ['examples/mariadb', 'simple.pnk', [], ['mariadb']],
     ['examples/ai/shell', 'main.pnk', [], ['cd /var/lib/plonkr-demo', 'Plonkr shell migration example']],
     ['examples/ai/ansible', 'main.pnk', [], ['apt-get update', 'systemctl enable --now nginx']],
   ];
