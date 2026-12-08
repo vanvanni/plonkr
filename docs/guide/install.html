@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install — Plonkr</title>
+<meta name="description" content="Install the plonk command on Linux or Windows, choose a version, or uninstall it.">
+<meta name="theme-color" content="#26262C">
+<link rel="canonical" href="https://plonkr.dev/guide/install.html">
+<link rel="icon" href="../assets/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../assets/site.webmanifest">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="logo" href="../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
+    <nav class="nav" id="site-nav" aria-label="Main navigation">
+      <a href="index.html" aria-current="page">Docs</a>
+      <a href="plugins/index.html">Plugins</a>
+      <a href="examples.html">Examples</a>
+      <a href="https://github.com/vanvanni/plonkr">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="install.html">Install</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap"><div class="docs-layout">
+<aside class="sidebar" aria-label="Documentation"></aside>
+<main class="article" id="main"><p class="crumbs"><a href="index.html">docs</a> / <span>get started</span></p><h1 id="install">Install</h1>
+<p class="lead"><code>plonk</code> is a single executable. It uses the OpenSSH client already on your computer.</p>
+<p>Builds are published for Linux (amd64, arm64) and Windows (amd64). The install scripts pick the newest GitHub release, prereleases included.</p>
+
+<h2 id="linux">Linux</h2>
+<pre><code class="language-sh">curl -fsSL https://plonkr.dev/install.sh | sh</code></pre>
+<p>Installs to <code>/usr/local/bin</code> when run as root, otherwise to <code>~/.local/bin</code>.</p>
+
+<h2 id="windows">Windows</h2>
+<p>In PowerShell:</p>
+<pre><code class="language-sh">irm https://plonkr.dev/install.ps1 | iex</code></pre>
+<p>Installs to <code>%LOCALAPPDATA%\Programs\plonk</code> for the current user, without administrator rights, and adds that folder to your user <code>PATH</code>.</p>
+
+<h2 id="check">Check the install</h2>
+<pre><code class="language-sh">plonk version</code></pre>
+<p>It should print <code>plonk 2026.12.0-beta.14</code> or newer.</p>
+
+<h2 id="options">Version, folder and uninstall</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Goal</th><th>Linux</th><th>Windows (PowerShell)</th></tr></thead><tbody>
+<tr><td>Pick a version</td><td><code>sh -s -- --version 2026.12.0-beta.14</code></td><td><code>$env:PLONK_VERSION = '2026.12.0-beta.14'</code></td></tr>
+<tr><td>Pick a folder</td><td><code>sh -s -- --dir ~/bin</code></td><td><code>$env:PLONK_INSTALL_DIR = 'D:\Tools\plonk'</code></td></tr>
+<tr><td>Uninstall</td><td><code>sh -s -- --uninstall</code></td><td><code>$env:PLONK_UNINSTALL = '1'</code></td></tr>
+</tbody></table></div>
+<pre><code class="language-sh"># Linux
+curl -fsSL https://plonkr.dev/install.sh | sh -s -- --version 2026.12.0-beta.14
+curl -fsSL https://plonkr.dev/install.sh | sh -s -- --dir ~/bin
+curl -fsSL https://plonkr.dev/install.sh | sh -s -- --uninstall
+
+# Windows (PowerShell)
+$env:PLONK_VERSION = '2026.12.0-beta.14'; irm https://plonkr.dev/install.ps1 | iex
+$env:PLONK_INSTALL_DIR = 'D:\Tools\plonk'; irm https://plonkr.dev/install.ps1 | iex
+$env:PLONK_UNINSTALL = '1'; irm https://plonkr.dev/install.ps1 | iex</code></pre>
+
+<h2 id="safety">What the scripts do</h2>
+<p>Both scripts download the release archive, check it against the release's <code>SHA256SUMS</code> and install only <code>plonk</code>. Nothing else on the machine changes. Read them first if you like: <a href="../install.sh">install.sh</a> and <a href="../install.ps1">install.ps1</a>.</p>
+<p>The installers were tested against a local copy of the release layout on Ubuntu 22.04 (curl and wget) and in Windows PowerShell 5.1 and 7, including checksum mismatch, wrong version, reinstall and uninstall. They have not yet been run against a published release.</p>
+
+<h2 id="source">Build from source</h2>
+<p>See the <a href="https://github.com/vanvanni/plonkr#build-from-source">repository README</a>.</p>
+
+<h2 id="editor">Editor support</h2>
+<p>The Plonkr VS Code extension highlights profiles, snippets and <code>.plonkr</code> files, and completes <code>plonk.</code> variable names from the nearest <code>.plonkr</code> in your workspace. It shows names only, never values. The extension is a development preview and is not on the Marketplace: download the <code>.vsix</code> from a GitHub release and choose <strong>Extensions: Install from VSIX…</strong> in VS Code.</p>
+</main>
+<aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#install">Install</a>
+<a href="#linux">Linux</a>
+<a href="#windows">Windows</a>
+<a href="#check">Check the install</a>
+<a href="#options">Version, folder, uninstall</a>
+<a href="#safety">What the scripts do</a>
+<a href="#source">Build from source</a>
+<a href="#editor">Editor support</a></nav></aside>
+</div></div>
+<footer class="site-footer docs-footer">
+  <div class="wrap">
+    <div class="foot-base">
+      <span>plonkr · documentation</span>
+      <span>Pre-release docs · plonkr.dev</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

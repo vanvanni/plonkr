@@ -19,6 +19,17 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { setOpen(false); btn.focus(); } });
   }
 
+  /* Docs sidebar on small screens */
+  var docsBtn = document.querySelector('.docs-menu-btn');
+  var docsNav = document.getElementById('docs-nav');
+  if (docsBtn && docsNav) {
+    docsBtn.addEventListener('click', function () {
+      var open = docsBtn.getAttribute('aria-expanded') !== 'true';
+      docsBtn.setAttribute('aria-expanded', String(open));
+      docsNav.classList.toggle('open', open);
+    });
+  }
+
   /* Closing section: drop the pebble once when it scrolls into view */
   var cta = document.querySelector('.cta');
   if (cta && 'IntersectionObserver' in window && !reduce) {
