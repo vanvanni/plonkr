@@ -13,7 +13,7 @@ The CLI is written in Go (`go 1.26.0` module floor).
 - `runner/`: Sequential execution engine, unified step/task/run status model (`pending`, `running`, `completed`, `failed`, `skipped`, `bypassed`, `planned`, `cancelled`), and OpenSSH subprocess transport.
 - `provision/`: Target Linux POSIX shell generators for groups, users, timezone, direct deploy-key installation (`~/.ssh/plonkr-<name>.key`), managed SSH config aliases, repository checkout/verification, systemd unit installation, lock state and waits.
 - `plugin/`: Framework for compiled-in provider plugins (descriptors, typed HCL decoding, object lifecycle, approvals); `plugin/plugintest` holds test helpers for providers.
-- `plugins/`: Registry of compiled-in providers (`plugins.All()`); `plugins/proxmox` implements Proxmox LXC.
+- `plugins/`: Registry of compiled-in providers (`plugins.All()`); Proxmox LXC and MariaDB provisioning.
 - `secret/`: Sensitive value type and output redaction for plans, errors and journals, including a streaming writer that handles credentials split across writes.
 - `posix/`: Shared Linux name, path, shell-quoting and privilege-wrapping primitives.
 - `runlog/`: Private append-only run journal with streaming ANSI/control sanitization and durable summary output.
@@ -373,6 +373,38 @@ a plugin target handle refuses SSH; dry-run target handles always refuse SSH.
 The offline plugin tests exercise lifecycle branches with a fake HTTP API;
 separate live Proxmox checks are described below. `plugin/plugintest` provides HCL
 decoding, target recording and approval recording helpers for future providers.
+
+## MariaDB
+
+Added in **2026.12.0-beta.13**. Load `plugin "mariadb" {}` and declare
+`mariadb "LABEL"` blocks with `action = "database"`, `"user"` or `"grant"`.
+Call `mariadb("LABEL", ...)` from task `setup` in the required order.
+See the [complete example and reference](examples/mariadb/README.md).
+
+| Action | Required attributes | Optional attributes | Behavior |
+| --- | --- | --- | --- |
+| `database` | `database` | `charset`, `collation` | Create if missing; preserve existing databases and data. Charset/collation only apply at creation. |
+| `user` | `user`, sensitive `password` | `host` (default `localhost`) | Create or set existing password authentication for the exact account. |
+| `grant` | `database`, `user`, `privileges` (string list) | `host` (default `localhost`), `grant_option` (default false) | Add database permissions to an existing account, including on a database that does not exist yet. |
+
+Requires a running MariaDB server and `mariadb` client on the Linux SSH target,
+with local OS root able to authenticate as MariaDB root over its Unix socket.
+Other SSH accounts need noninteractive sudo. Optional plugin setting `socket`
+selects an absolute target socket path; client option files are ignored.
+Install/start the server in an earlier script task when needed. This integration
+does not install MariaDB or configure remote TCP administration.
+
+Use `password = plonk.database.password` from a private `.plonkr`. The user action
+manages password authentication, including replacement of existing authentication
+methods. Built-in accounts and system databases are refused. Grants never create
+passwordless accounts; create users first or grant existing users access without a
+user action. Grants match database underscores literally, are additive, and do
+not revoke rights removed from the profile. No global/table grants or destructive
+delete/revoke actions are provided. SQL and passwords use SSH stdin, with no
+temporary credential files. Client diagnostics are suppressed to avoid echoing SQL;
+server-side logging remains governed by MariaDB configuration. Preview is offline,
+does not inspect live state, and cannot verify SQL compatibility or authentication.
+Failures stop execution without rollback of earlier SQL changes.
 
 ## Proxmox LXC
 

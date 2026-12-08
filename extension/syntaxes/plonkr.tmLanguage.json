@@ -47,7 +47,7 @@
       "name": "entity.name.type.group.plonkr"
     },
     {
-      "match": "\\b(plonkr|configuration|repository|unit|tasks|task|lock|ssh_connect|arguments|argument|validation|include|snippet|plugin|proxmox)\\b",
+      "match": "\\b(plonkr|configuration|repository|unit|tasks|task|lock|ssh_connect|arguments|argument|validation|include|snippet|plugin|proxmox|mariadb)\\b",
       "name": "keyword.control.plonkr"
     },
     {

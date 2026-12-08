@@ -1,0 +1,43 @@
+name = "MariaDB application database"
+
+# Install and start MariaDB before this task (or add an earlier script task).
+# Authentication uses the target's local root Unix socket, through sudo -n.
+plugin "mariadb" {}
+
+mariadb "application-db" {
+  action    = "database"
+  database  = "application"
+  charset   = "utf8mb4"
+  collation = "utf8mb4_unicode_ci"
+}
+
+mariadb "application-user" {
+  action   = "user"
+  user     = "application"
+  host     = "localhost"
+  password = plonk.database.password
+}
+
+mariadb "application-access" {
+  action     = "grant"
+  database   = "application"
+  user       = "application"
+  host       = "localhost"
+  privileges = ["ALL PRIVILEGES"]
+}
+
+# MariaDB permits a database grant before the database exists. This reserves
+# access to the exact future database without creating it.
+mariadb "future-access" {
+  action     = "grant"
+  database   = "application_archive"
+  user       = "application"
+  privileges = ["SELECT", "INSERT"]
+}
+
+tasks {
+  task "MariaDB resources" {
+    order = 10
+    setup = [mariadb("application-db", "application-user", "application-access", "future-access")]
+  }
+}

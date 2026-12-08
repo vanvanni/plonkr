@@ -2,7 +2,7 @@
 
 // Editor hints for the current CLI grammar; the Go parser remains authoritative.
 const blocks = {
-  root: ['plonkr', 'configuration', 'repository', 'unit', 'arguments', 'include', 'tasks', 'snippet', 'plugin', 'proxmox'],
+  root: ['plonkr', 'configuration', 'repository', 'unit', 'arguments', 'include', 'tasks', 'snippet', 'plugin', 'proxmox', 'mariadb'],
   tasks: ['task'], task: ['lock', 'ssh_connect'],
   arguments: ['argument'], argument: ['validation']
 };
@@ -18,7 +18,8 @@ const fields = {
   include: {arguments: '{}'}, snippet: {commands: '[]'},
   argument: {type: 'string', prompt: '""', default: '""'},
   validation: {pattern: '""', message: '""', choices: '[]', min: '0', max: '100', min_length: '1', max_length: '64'},
-  plugin: {endpoint: '""', token_id: '""', token_secret: 'plonk.proxmox_token', tls_fingerprint: '""', insecure: 'false', timeout: '"3m"'},
+  plugin: {endpoint: '""', token_id: '""', token_secret: 'plonk.proxmox_token', tls_fingerprint: '""', insecure: 'false', timeout: '"3m"', socket: '"/run/mysqld/mysqld.sock"'},
+  mariadb: {action: '"database"', database: '"application"', user: '"application"', host: '"localhost"', password: 'plonk.database.password', charset: '"utf8mb4"', collation: '"utf8mb4_unicode_ci"', privileges: '["SELECT"]', grant_option: 'false'},
   proxmox: {
     action: '"lxc_create"', node: '""', vmid: '100', hostname: '""', template: '""',
     cores: '2', memory: '1024', rootfs: '{}', network: '{}', public_keys: '[]',
@@ -28,6 +29,12 @@ const fields = {
   proxmoxNetwork: {name: '"eth0"', bridge: '"vmbr0"', ip: '"dhcp"', gateway: '"192.168.1.1"', tag: '42'}
 };
 const fieldHelp = {
+  mariadb: {
+    action: 'CLI beta.13+: database creates missing databases; user creates or updates password authentication; grant adds database permissions for existing users, including future databases.',
+    password: 'Sensitive password for the user action. Use a private .plonkr reference. Reconciles existing password authentication.',
+    privileges: 'Grant action only. Additive database permissions; does not revoke previous grants. Database underscores match literally.',
+    grant_option: 'Grant action only. Explicitly allow delegation of permissions; defaults to false.'
+  },
   ssh_connect: {
     identity_file: 'CLI 2026.12.0-beta.11+: controller SSH private-key path, including plonk.* references. Relative to the setup root; ~/ uses your home directory. Passed to OpenSSH with IdentitiesOnly=yes for connection and later tasks. Load passphrase-protected keys into ssh-agent first.'
   },
@@ -63,9 +70,10 @@ const functions = {
   wait: ['"${1:5s}"', 'Pause on the controller for a bounded duration.'],
   shellquote: ['${1:value}', 'Quote a value as one POSIX shell argument.'],
   read_file: ['"${1:path}"', 'CLI 2026.12.0-beta.7+: read controller UTF-8 text in plugin settings/definitions. Relative paths use the setup root; absolute paths are allowed.'],
-  proxmox: ['"${1:label}"', 'Reconcile a declared Proxmox LXC. Setup only.']
+  proxmox: ['"${1:label}"', 'Reconcile a declared Proxmox LXC. Setup only.'],
+  mariadb: ['"${1:label}"', 'Provision declared MariaDB databases, users or grants over target SSH. Setup only; CLI beta.13+.']
 };
-const labelled = new Set(['repository', 'unit', 'task', 'argument', 'include', 'snippet', 'plugin', 'proxmox']);
+const labelled = new Set(['repository', 'unit', 'task', 'argument', 'include', 'snippet', 'plugin', 'proxmox', 'mariadb']);
 
 // A tolerant lexer for incomplete documents. It ignores delimiters in comments,
 // quoted strings and heredocs, so shell bodies cannot corrupt the block stack.

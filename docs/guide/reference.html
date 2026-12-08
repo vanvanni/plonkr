@@ -117,6 +117,7 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
 <p><code>validate</code> is offline. A plugin dry run may read its external API and show differences, but never modifies objects or uses SSH. Bypassed and flag-disabled steps do not connect. Plugin runs retain the live UI, briefly releasing the terminal for approval prompts before resuming the same view. Plugin calls buffer up to 1 MiB before redaction and show their sanitized diff before approval; core SSH output streams through a redactor that handles credentials split across writes.</p>
 <p><code>plonk run PROFILE</code> omits HOST for controller-only profiles or profiles that select a runtime target with <code>ssh_connect</code>. Without a connection block, SSH work and task locks require <code>plonk run HOST PROFILE</code>, even when those steps are disabled.</p>
 <h3 id="proxmox">Proxmox LXC (2026.12.0-beta.2+)</h3>
+<p>For database provisioning, see <a href="#mariadb">MariaDB</a>.</p>
 <p>Use 2026.12.0-beta.2 or newer. Load <code>plugin "proxmox"</code>, define <code>proxmox "web"</code> with <code>action = "lxc_create"</code>, and call <code>proxmox("web")</code> in setup. This remains a managed-object action: reruns reconcile matching containers; unrelated objects are refused. Only LXC is supported in this first provider.</p>
 <pre><code class="language-hcl">plugin "proxmox" {
   endpoint     = "https://pve.lan:8006"
@@ -189,6 +190,32 @@ tasks {
 <p>Keep the versioned Plonkr marker in the container description. It records the definition label, template and public-key hash; unmanaged existing containers are not adopted. CPU, RAM, hostname, network, nesting and boot startup changes use a configuration digest guard. Pending restart changes fail with guidance; no automatic restart occurs. Approved deletion/replacement gracefully shuts down running containers with a 60s timeout and no forced stop. Replacement deletes before creating; no rollback or controller state file exists. Concurrent operations against the same container are unsupported.</p>
 <p>Dry runs read the API without mutation, DHCP discovery or SSH. Failed requests stop the run; mutations are not automatically retried. Cancellation may leave a Proxmox task running: inspect the server before retrying after a timeout or lost response.</p>
 <p>A completed task with <code>WARNINGS: N</code> is successful. Plonkr shows its warning count and available warning details, then continues. For creation with a root password, Plonkr reports only the warning count and leaves details in Proxmox. Failures still stop the run. Ubuntu 26.04's systemd 259 triggers a nesting warning from Proxmox, so the example explicitly enables <code>nesting = true</code>.</p>
+<h3 id="mariadb">MariaDB (2026.12.0-beta.13+)</h3>
+<p>Load <code>plugin "mariadb" {}</code>, declare named <code>mariadb</code> blocks, and call <code>mariadb("LABEL", ...)</code> in task <code>setup</code>. Requires the running MariaDB server and client on the Linux SSH target, root Unix-socket authentication and noninteractive sudo for other SSH accounts. Optional plugin setting <code>socket</code> selects an absolute target socket path. Client option files are ignored.</p>
+<div class="table-wrap"><table><thead><tr><th>Action</th><th>Required attributes</th><th>Optional attributes</th><th>Behavior</th></tr></thead><tbody>
+<tr><td><code>database</code></td><td><code>database</code></td><td><code>charset</code>, <code>collation</code></td><td>Create missing database; preserve existing data and charset/collation.</td></tr>
+<tr><td><code>user</code></td><td><code>user</code>, sensitive <code>password</code></td><td><code>host</code> (localhost)</td><td>Create or set password authentication for the exact account; replaces existing authentication methods.</td></tr>
+<tr><td><code>grant</code></td><td><code>database</code>, <code>user</code>, <code>privileges</code> (string list)</td><td><code>host</code> (localhost), <code>grant_option</code> (false)</td><td>Add database-level rights to an existing account, including on a future database. Database underscores match literally.</td></tr>
+</tbody></table></div>
+<pre><code class="language-hcl">plugin "mariadb" {}
+mariadb "account" {
+  action   = "user"
+  user     = "application"
+  password = plonk.database.password
+}
+mariadb "access" {
+  action     = "grant"
+  database   = "application_archive"
+  user       = "application"
+  privileges = ["SELECT", "INSERT"]
+}
+tasks {
+  task "Database access" {
+    order = 10
+    setup = [mariadb("account", "access")]
+  }
+}</code></pre>
+<p>Keep the password in a private, ignored <code>.plonkr</code>. Grants do not create databases or passwordless users; provision a missing user first. For an existing account, omit the user action to preserve its credentials. Rights are additive; removing them from a profile does not revoke them. There are no global/table grants or delete/revoke actions. System databases and built-in accounts are refused. SQL and passwords travel over SSH stdin, without temporary credential files. Client diagnostics are suppressed to avoid echoing SQL; server-side logging depends on your MariaDB configuration. Previews are offline and do not inspect the server. Execution stops at the first failure without rollback. See the <a href="https://github.com/vanvanni/plonkr/tree/prerelease/examples/mariadb">complete example, supported privileges and input limits</a>.</p>
 <h2 id="configuration">configuration</h2>
 <p>Declares the accounts and timezone the machine should have. Groups and users with <code>create = true</code> (the default) and the timezone become an automatic first task called <strong>Configuration</strong>, which runs groups, users, then timezone. It runs before your own tasks unless an explicit <code>ssh_connect</code> is present; then it runs immediately after connection.</p>
 <div class="table-wrap"><table>
@@ -411,6 +438,7 @@ tasks {
 <a href="#top-level">Top-level keys</a>
 <a href="#arguments">Arguments</a>
 <a href="#plugins">Plugins</a>
+<a href="#mariadb">MariaDB</a>
 <a href="#configuration">configuration</a>
 <a href="#repository">repository</a>
 <a href="#unit">unit</a>

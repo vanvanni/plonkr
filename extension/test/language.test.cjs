@@ -5,6 +5,16 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {scan, suggestions} = require('../language.cjs');
 
+test('completes MariaDB definitions and setup calls', () => {
+  assert.ok(suggestions('').some(x => x.name === 'mariadb' && x.kind === 'block'));
+  const entries = suggestions('mariadb "access" {\n');
+  for (const name of ['action', 'database', 'user', 'host', 'password', 'privileges', 'grant_option']) {
+    assert.ok(entries.some(x => x.name === name), name);
+  }
+  assert.match(entries.find(x => x.name === 'password').detail, /private .plonkr/);
+  assert.ok(suggestions('tasks { task "Database" { setup = [').some(x => x.name === 'mariadb' && x.kind === 'function'));
+});
+
 test('completes SSH identity files with controller path help', () => {
   const entry = suggestions('tasks { task "Connect" { ssh_connect {\n').find(x => x.name === 'identity_file');
   assert.ok(entry);
