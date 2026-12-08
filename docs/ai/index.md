@@ -55,7 +55,7 @@ without failing validation. Do not describe that as a fully resolved setup.
 
 See [migration guidance](migration.md). The full context includes the shipped
 minimal profile, application account/repository/unit recipe, typed arguments and
-snippets, Proxmox LXC example, and shell/Ansible migration fixtures. Copy a whole
+snippets, Proxmox LXC and MariaDB examples, and shell/Ansible migration fixtures. Copy a whole
 setup with its dependencies rather than a profile alone.
 
 The new migration fixtures are checked offline and previewed without SSH; they
@@ -67,7 +67,7 @@ worked translations with stated limits, not a general equivalence guarantee.
 Maintainers: run `npm run check:ai` with Node.js 24+ and the repository's Go
 toolchain available. It builds a temporary CLI and checks the recipe profiles with
 credential discovery disabled, supplying a temporary synthetic token for offline
-Proxmox validation. It does not preview the provider API. `npm run check` checks website packaging;
+Proxmox validation and a synthetic password for MariaDB validation/preview. MariaDB actions require CLI beta.13+ and target root socket authentication; grants are additive and support future databases. The check does not preview the Proxmox API. `npm run check` checks website packaging;
 `npm run build` writes the published context and skill under `dist/`.
 The context is generated from an explicit public-file list in
 `scripts/ai-docs.mjs`; it never crawls a user's setup or workspace. Update that
