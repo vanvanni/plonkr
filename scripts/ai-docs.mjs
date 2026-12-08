@@ -2,12 +2,13 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 // Review the AI guidance and migrations when CLI behavior/version changes.
-export const reviewedVersion = '2026.12.0-beta.12';
+export const reviewedVersion = '2026.12.0-beta.13';
 export const recipeFiles = [
   'examples/minimal.hcl', 'examples/minimal.pnk', 'examples/app-machine.hcl',
   'examples/arguments.hcl', 'examples/snippets/common.hcl',
   'examples/snippets/arguments.hcl', 'examples/files/example.service.tmpl',
   'examples/proxmox/README.md', 'examples/proxmox/web.hcl',
+  'examples/mariadb/README.md', 'examples/mariadb/main.pnk',
   'examples/ai/shell/main.pnk', 'examples/ai/shell/scripts/configure.sh',
   'examples/ai/ansible/before.yml', 'examples/ai/ansible/main.pnk',
   'examples/ai/ansible/snippets/nginx.pnk',
