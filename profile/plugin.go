@@ -34,6 +34,7 @@ func (p *Program) phase(phase Phase) *hcl.EvalContext {
 	base := phaseContext(phase)
 	base.Functions = maps.Clone(base.Functions)
 	for _, name := range p.plugins.Names() {
+		spec, _ := p.plugins.Get(name)
 		if phase != PhaseSetup {
 			base.Functions[name] = wrongPhase(name, PhaseSetup, phase)
 			continue
@@ -44,11 +45,14 @@ func (p *Program) phase(phase Phase) *hcl.EvalContext {
 				if !isType(v, cty.String) || !plugin.Label.MatchString(v.AsString()) {
 					return action{}, fmt.Errorf("%s requires definition names", name)
 				}
-				a := action{step: Step{Op: OpPlugin, Plugin: name, Resource: v.AsString(), Text: name + " " + v.AsString()}}
+				a := action{step: Step{Op: OpPlugin, Plugin: name, Resource: v.AsString(), Text: name + " " + v.AsString(), RequiresTarget: spec.RequiresTarget}}
 				children = append(children, cty.CapsuleVal(actionType, &a))
 			}
 			return action{children: children}, nil
 		})
+	}
+	if _, ok := p.plugins.Get("mariadb"); ok {
+		addMariaDBFunctions(base, phase)
 	}
 	return base
 }
@@ -160,16 +164,30 @@ func (p *Program) checkPlugins() error {
 			return fmt.Errorf("%s: %s definitions need plugin %q loaded with plugin %q { … }", entry.block.DefRange(), name, name, name)
 		}
 	}
-	for _, file := range slices.Sorted(maps.Keys(p.documents)) {
-		var callErr error
-		hclsyntax.VisitAll(p.documents[file].stripped(), func(n hclsyntax.Node) hcl.Diagnostics {
-			if call, ok := n.(*hclsyntax.FunctionCallExpr); ok {
-				if _, known := p.plugins.Get(call.Name); known && !loaded[call.Name] && callErr == nil {
-					callErr = fmt.Errorf("%s: call needs plugin %q loaded with plugin %q { … }", call.Range(), call.Name, call.Name)
-				}
+	var callErr error
+	checkCall := func(n hclsyntax.Node) hcl.Diagnostics {
+		if call, ok := n.(*hclsyntax.FunctionCallExpr); ok {
+			name := call.Name
+			if name == "mariadb_create_database" || name == "mariadb_create_users" || name == "mariadb_create_user" {
+				name = "mariadb"
 			}
-			return nil
-		})
+			if _, known := p.plugins.Get(name); known && !loaded[name] && callErr == nil {
+				callErr = fmt.Errorf("%s: call needs plugin %q loaded with plugin %q { … }", call.Range(), name, name)
+			}
+		}
+		if b, ok := n.(*hclsyntax.Block); ok && b.Type == "mariadb_connect" && !loaded["mariadb"] && callErr == nil {
+			callErr = fmt.Errorf("%s: mariadb_connect needs plugin \"mariadb\" loaded", b.DefRange())
+		}
+		return nil
+	}
+	for _, file := range slices.Sorted(maps.Keys(p.documents)) {
+		hclsyntax.VisitAll(p.documents[file].stripped(), checkCall)
+		if callErr != nil {
+			return callErr
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.snippets)) {
+		hclsyntax.VisitAll(p.snippets[name].expression.(hclsyntax.Expression), checkCall)
 		if callErr != nil {
 			return callErr
 		}
@@ -303,6 +321,12 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) (result
 			if step.Op != OpPlugin && !(step.Op == OpSSHConnect && step.Connection.Source != "") {
 				continue
 			}
+			if step.call != nil {
+				if err := p.bindMariaDBCall(plan, step, settings["mariadb"], ti, si); err != nil {
+					return err
+				}
+				continue
+			}
 			if step.Op == OpSSHConnect {
 				step.Plugin, step.Resource, _ = strings.Cut(step.Connection.Source, ".")
 				entry, ok := p.definitions[step.Plugin][step.Resource]
@@ -353,8 +377,21 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) (result
 }
 func registerSecret(r *secret.Redactor, attrs []plugin.Attribute, name string, v cty.Value) {
 	for _, a := range attrs {
-		if a.Name == name && a.Sensitive && isType(v, cty.String) {
+		if a.Name != name {
+			continue
+		}
+		if a.Sensitive && isType(v, cty.String) {
 			r.AddForms(secret.New(v.AsString()))
+		}
+		if len(a.Members) > 0 && v.IsKnown() && !v.IsNull() && v.CanIterateElements() {
+			for it := v.ElementIterator(); it.Next(); {
+				_, item := it.Element()
+				if item.IsKnown() && !item.IsNull() && item.Type().IsObjectType() {
+					for member, value := range item.AsValueMap() {
+						registerSecret(r, a.Members, member, value)
+					}
+				}
+			}
 		}
 	}
 }

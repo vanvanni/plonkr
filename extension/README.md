@@ -6,6 +6,9 @@ later. It is not published to the Marketplace.
 
 Version 0.1.8 adds MariaDB block/function highlighting, completion and hover help
 for database, user and grant definitions (CLI 2026.12.0-beta.13+).
+The current source also offers hints for the unreleased simple MariaDB user
+catalog, script functions and standalone `mariadb_connect` task. These require
+a CLI built from current source, not a beta.13 binary.
 
 Version 0.1.7 adds completion and hover help for `ssh_connect.identity_file` (CLI 2026.12.0-beta.11+).
 

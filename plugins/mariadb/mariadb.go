@@ -45,15 +45,33 @@ var privileges = []string{
 func Plugin() plugin.Plugin {
 	return plugin.New(plugin.Spec[settings]{
 		Name: "mariadb", Summary: "Provision MariaDB databases, users and database grants over SSH.",
-		Settings: []plugin.Attribute{{Name: "socket"}},
+		RequiresTarget: true,
+		Settings:       []plugin.Attribute{{Name: "socket"}, catalogAttribute},
 		Configure: func(d *plugin.Decoder) (settings, error) {
 			s := settings{socket: d.OptionalString("socket", "")}
 			if s.socket != "" && !posix.SafePath(s.socket) {
 				return s, errors.New("socket must be a clean absolute target path")
 			}
+			if d.Has("users") {
+				if _, err := decodeCatalog(d); err != nil {
+					return s, err
+				}
+			}
 			return s, d.Err()
 		},
 		Actions: []plugin.Action[settings]{
+			plugin.NewAction(plugin.ActionSpec[settings, struct{}]{
+				Name:   "connect",
+				Decode: func(d *plugin.Decoder) (struct{}, error) { return struct{}{}, d.Err() },
+				Do: func(ctx context.Context, r plugin.Run[settings], _ struct{}) error {
+					return execute(ctx, r, "SELECT 1;\n")
+				},
+			}),
+			plugin.NewAction(plugin.ActionSpec[settings, []accountProvision]{
+				Name:       "users",
+				Attributes: []plugin.Attribute{catalogAttribute, {Name: "user"}, {Name: "host"}},
+				Decode:     decodeSelectedUsers, Do: applyUsers,
+			}),
 			plugin.NewAction(plugin.ActionSpec[settings, operation]{
 				Name: "database",
 				Attributes: []plugin.Attribute{
@@ -70,12 +88,9 @@ func Plugin() plugin.Plugin {
 				Decode: decodeUser, Do: applyUser,
 			}),
 			plugin.NewAction(plugin.ActionSpec[settings, operation]{
-				Name: "grant",
-				Attributes: []plugin.Attribute{
-					{Name: "database", Required: true}, {Name: "user", Required: true}, {Name: "host"},
-					{Name: "privileges", Required: true}, {Name: "grant_option"},
-				},
-				Decode: decodeGrant, Do: applyGrant,
+				Name:       "grant",
+				Attributes: grantAttributes,
+				Decode:     decodeGrant, Do: applyGrant,
 			}),
 		},
 	})
@@ -105,13 +120,17 @@ func decodeAccount(d *plugin.Decoder) (operation, error) {
 	if err := d.Err(); err != nil {
 		return o, err
 	}
+	return o, validateAccount(o)
+}
+
+func validateAccount(o operation) error {
 	if !accountPattern.MatchString(o.user) || !hostPattern.MatchString(o.host) {
-		return o, errors.New("user or host is invalid; user supports letters, digits, underscore, dot and hyphen")
+		return errors.New("user or host is invalid; user supports letters, digits, underscore, dot and hyphen")
 	}
 	if slices.Contains([]string{"root", "mysql", "mariadb.sys"}, strings.ToLower(o.user)) {
-		return o, errors.New("built-in MariaDB accounts cannot be managed")
+		return errors.New("built-in MariaDB accounts cannot be managed")
 	}
-	return o, nil
+	return nil
 }
 
 func decodeUser(d *plugin.Decoder) (operation, error) {
@@ -123,13 +142,17 @@ func decodeUser(d *plugin.Decoder) (operation, error) {
 	if err := d.Err(); err != nil {
 		return o, err
 	}
-	p := o.password.Reveal()
+	return o, validatePassword(o.password)
+}
+
+func validatePassword(password secret.Value) error {
+	p := password.Reveal()
 	invalidLength := p == "" || len(p) > 4096
 	invalidText := !utf8.ValidString(p) || strings.ContainsFunc(p, unicode.IsControl)
 	if invalidLength || invalidText {
-		return o, errors.New("password must be non-empty UTF-8, at most 4096 bytes, without control characters")
+		return errors.New("password must be non-empty UTF-8, at most 4096 bytes, without control characters")
 	}
-	return o, nil
+	return nil
 }
 
 func decodeGrant(d *plugin.Decoder) (operation, error) {

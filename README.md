@@ -35,6 +35,7 @@ Plonkr automates the setup work that comes after creating a machine. Describe us
 
 - Create users and groups automatically, or defer creation to an explicit task.
 - Since beta.13: provision MariaDB databases, password-authenticated users and database grants, including future databases. See the [MariaDB example](examples/mariadb/README.md).
+- Unreleased: declare MariaDB users once and provision them with simple script calls, plus an optional socket connection check. See the [simple syntax](examples/mariadb/README.md#simple-task-syntax-unreleased).
 - Combine managed setup operations with ordered shell scripts and reusable snippets.
 - Collect and validate profile arguments before connecting, then forward them explicitly to snippets.
 - Group local `.plonkr` values and reference scalars as `plonk.proxmox.secret`, including same-file aliases and forward references (beta.4+).

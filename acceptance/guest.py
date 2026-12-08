@@ -329,6 +329,95 @@ class Suite:
         check(password not in output + failed + journal and rotated not in journal,
               "MariaDB password leaked to output or journal")
 
+    def mariadb_simple(self):
+        def admin(sql):
+            return run("sudo", "-n", "mariadb", "--no-defaults", "--batch", "--skip-column-names",
+                       input=sql).stdout.strip()
+
+        def login(password, database="simple_app", sql="SELECT 1", expected=0, user="simple_app"):
+            return run("mariadb", "--no-defaults", "--protocol=socket", "--user=" + user,
+                       "--batch", "--skip-column-names", database, input=sql, expected=expected,
+                       env=dict(os.environ, MYSQL_PWD=password))
+
+        password = "Simple-MariaDB-'\\;$()/*secret*/"
+        variables = self.scratch / "mariadb-simple.plonkr"
+        variables.write_text('database { password = ' + quote(password) + ' }\n')
+        variables.chmod(0o600)
+        source = (ROOT / "examples/mariadb/simple.pnk").read_text().replace("application", "simple_app")
+        # Exercise the shipped profile with a second account and a distinct grant scope.
+        source = source.replace('  users = [', '''  users = [
+    { name = "simple_reader", password = plonk.database.password,
+      grants = [{ database = "simple_app", privileges = ["SELECT"] }] },''', 1)
+        path = self.write("mariadb-simple", source)
+        flags = ("--plonk-file", variables)
+        output = self.cli("validate", path, *flags).stdout
+        output += self.apply("mariadb-simple", "--dry-run", *flags).stdout
+        check(admin("SHOW DATABASES LIKE 'simple_app'") == "", "Simple preview mutated MariaDB")
+        for _ in range(2):
+            output += self.apply("mariadb-simple", *flags).stdout
+        login(password, sql="CREATE TABLE retained (id INT); INSERT INTO retained VALUES (41)")
+        check(login(password, sql="SELECT id FROM retained", user="simple_reader").stdout.strip() == "41",
+              "Declared reader did not receive SELECT")
+        check(login(password, sql="INSERT INTO retained VALUES (99)", user="simple_reader", expected=None).returncode != 0,
+              "Reader received undeclared INSERT")
+        check(admin("SHOW DATABASES LIKE 'simple_app_archive'") == "", "Simple grant created a future database")
+        admin("CREATE DATABASE simple_app_archive; CREATE TABLE simple_app_archive.records (id INT); "
+              "CREATE DATABASE simpleXappXarchive")
+        login(password, "simple_app_archive", "INSERT INTO records VALUES (7); SELECT * FROM records")
+        check(login(password, "simpleXappXarchive", expected=None).returncode != 0,
+              "Simple underscore grant widened access")
+
+        # Repeated provisioning and creation-only options preserve existing tables/charset.
+        path.write_text(source.replace('charset   = "utf8mb4"', 'charset = "latin1"')
+                        .replace('collation = "utf8mb4_unicode_ci"', 'collation = "latin1_swedish_ci"'))
+        output += self.apply("mariadb-simple", "--bypass", "Connect MariaDB", *flags).stdout
+        check(login(password, sql="SELECT id FROM retained").stdout.strip() == "41", "Simple rerun lost data")
+        check(admin("SELECT DEFAULT_CHARACTER_SET_NAME FROM information_schema.SCHEMATA "
+                    "WHERE SCHEMA_NAME='simple_app'") == "utf8mb4", "Simple rerun changed charset")
+
+        # Explicit selection rotates one account, leaving the other account's password intact.
+        selected = source.replace("mariadb_create_users()", 'mariadb_create_user("simple_app", "localhost")')
+        rotated = password + "-rotated"
+        variables.write_text('database { password = ' + quote(rotated) + ' }\n')
+        path.write_text(selected)
+        output += self.apply("mariadb-simple", *flags).stdout
+        login(rotated)
+        login(password, user="simple_reader")
+        check(login(password, expected=None).returncode != 0, "Selected password was not rotated")
+
+        # A late invalid catalog entry fails before any earlier SQL task can mutate state.
+        invalid = selected.replace('name      = "simple_app"', 'name = "must_not_exist"')
+        invalid = invalid.replace('privileges = ["SELECT"]', 'privileges = ["SUPER"]')
+        path.write_text(invalid)
+        failed = self.apply("mariadb-simple", *flags, expected=1).stdout
+        check(admin("SHOW DATABASES LIKE 'must_not_exist'") == "", "Invalid catalog allowed earlier mutation")
+
+        # Flags and a target lock use the normal task runner for typed script calls.
+        marker = self.scratch / "mariadb-users-lock"
+        locked = source.replace('script = [mariadb_create_users()]',
+                                'script = [flag("accounts", mariadb_create_users()), ' + quote("touch " + str(marker)) + ']\n'
+                                '    lock { exists = [' + quote(str(marker)) + '] }')
+        path.write_text(locked)
+        output += self.apply("mariadb-simple", *flags).stdout
+        login(password, user="simple_reader")
+        output += self.apply("mariadb-simple", "--accounts", *flags).stdout
+        login(password, user="simple_reader")
+        output += self.apply("mariadb-simple", "--accounts", "--force", *flags).stdout
+        login(rotated, user="simple_reader")
+
+        # A failed optional connection check stops all later mutations.
+        admin("DROP DATABASE IF EXISTS must_not_exist")
+        run("sudo", "-n", "systemctl", "stop", "mariadb")
+        try:
+            path.write_text(source.replace('name      = "simple_app"', 'name = "must_not_exist"'))
+            failed += self.apply("mariadb-simple", *flags, expected=1).stdout
+        finally:
+            run("sudo", "-n", "systemctl", "start", "mariadb")
+        check(admin("SHOW DATABASES LIKE 'must_not_exist'") == "", "Failed connect did not stop subsequent work")
+        journal = "".join(p.read_text() for p in self.logs.glob("*.log"))
+        check(password not in output + failed + journal and rotated not in output + failed + journal,
+              "Simple MariaDB password leaked to output or journal")
+
     def minimal_example(self):
         result = self.cli("run", self.host, ROOT / "examples/minimal.hcl", "--no-tui")
         check("Complete." in result.stdout, "Minimal example did not complete")
@@ -1431,6 +1520,7 @@ def main():
             ("all shipped examples validate and preview", suite.examples_validate),
             ("Proxmox simulated API: LXC create, repeat, DHCP/static discovery and real SSH", suite.proxmox),
             ("MariaDB: create, repeat, existing accounts/data, password rotation and future database grants", suite.mariadb),
+            ("MariaDB simple syntax: catalogs, selection, grants, flags, locks, failure and secrets", suite.mariadb_simple),
             ("minimal example over real SSH", suite.minimal_example),
             ("default, environment and explicit profile directory discovery", suite.profile_discovery),
             ("init starter, private variables, conflicts, relocated assets and local scripts over SSH", suite.init_setup),
