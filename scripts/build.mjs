@@ -24,6 +24,38 @@ const files = (await Promise.all(publicEntries.map(async name => {
   return (await stat(file)).isDirectory() ? walk(file) : [file];
 }))).flat().filter(f=>!f.endsWith('.md'));
 const html = new Map(await Promise.all(files.filter(f=>f.endsWith('.html')).map(async f=>[f,await readFile(f,'utf8')])));
+
+// Docs sidebar: the single list of guide pages. Pages carry an empty
+// <aside class="sidebar" aria-label="Documentation"></aside>; the build fills it and adds previous/next links.
+// Adding a plugin page means adding it here and to the catalog in guide/plugins/index.html.
+const docsNav = [
+  ['Get started', [['index.html', 'Overview'], ['install.html', 'Install'], ['examples.html', 'Your first profile']]],
+  ['Write profiles', [['profiles.html', 'Profiles and locations'], ['configuration.html', 'Accounts and tasks'],
+    ['variables.html', 'Variables and secrets'], ['repositories.html', 'Repository SSH keys']]],
+  ['Run', [['execution.html', 'Running and results']]],
+  ['Plugins', [['plugins/index.html', 'All plugins'], ['plugins/proxmox.html', 'Proxmox LXC'], ['plugins/mariadb.html', 'MariaDB']]],
+  ['Reference', [['reference.html', 'Profile reference'], ['cli.html', 'Commands'], ['ai.html', 'AI assistants']]],
+];
+const cliVersion = (await readFile(resolve(root, 'cmd/version.go'), 'utf8')).match(/var Version = "([^"]+)"/)?.[1] ?? 'beta';
+const sidebarSlot = '<aside class="sidebar" aria-label="Documentation"></aside>';
+const guideDir = resolve(source, 'guide');
+const pageOrder = docsNav.flatMap(([, items]) => items).filter(([path]) => !/^https?:/.test(path));
+for (const [file, body] of html) {
+  if (!body.includes(sidebarSlot)) continue;
+  const page = relative(guideDir, file).split(sep).join('/');
+  const at = pageOrder.findIndex(([path]) => path === page);
+  if (at < 0) throw new Error(`Guide page missing from docsNav in scripts/build.mjs: ${page}`);
+  const href = path => /^https?:/.test(path) ? path : relative(dirname(file), resolve(guideDir, path)).split(sep).join('/');
+  const link = ([path, label]) => /^https?:/.test(path)
+    ? `<li><a href="${path}">${label}<span class="ext" aria-hidden="true">↗</span></a></li>`
+    : `<li><a href="${href(path)}"${path === page ? ' aria-current="page"' : ''}>${label}</a></li>`;
+  const groups = docsNav.map(([title, items]) => `<div class="nav-group"><h4>${title}</h4><ul>${items.map(link).join('')}</ul></div>`).join('\n');
+  const sidebar = `<aside class="sidebar" aria-label="Documentation"><button class="docs-menu-btn" type="button" aria-expanded="false" aria-controls="docs-nav"><span>Docs: <b>${pageOrder[at][1]}</b></span><span aria-hidden="true">▾</span></button>\n<nav class="docs-nav" id="docs-nav">\n<p class="docs-version"><span class="badge badge-purple">${cliVersion}</span> <span>beta, no stable release</span></p>\n${groups}\n</nav></aside>`;
+  const [prev, next] = [pageOrder[at - 1], pageOrder[at + 1]];
+  const pager = `<nav class="pager" aria-label="Previous and next page">${prev ? `<a class="prev" href="${href(prev[0])}"><span>← Previous</span>${prev[1]}</a>` : ''}${next ? `<a class="next" href="${href(next[0])}"><span>Next →</span>${next[1]}</a>` : ''}</nav>`;
+  html.set(file, body.replace(sidebarSlot, sidebar).replace('</main>', `${pager}</main>`));
+}
+
 let links=0;
 for (const [file,body] of html) {
   if (!/<html lang="en"/.test(body) || !/<title>/.test(body) || !/name="viewport"/.test(body)) throw new Error(`Missing page metadata: ${file}`);

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Variables file · Plonkr</title>
-<meta name="description" content="Keep credentials local and pass variables to steps over SSH input.">
-<meta name="theme-color" content="#0D0E12">
+<title>Variables and secrets — Plonkr</title>
+<meta name="description" content="Keep passwords and tokens in a private .plonkr file and use them in profiles, shell steps and plugins.">
+<meta name="theme-color" content="#26262C">
 <link rel="canonical" href="https://plonkr.dev/guide/variables.html">
 <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
@@ -21,93 +21,125 @@
     <a class="logo" href="../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
     <nav class="nav" id="site-nav" aria-label="Main navigation">
-      <a href="../index.html#compare">The problem</a>
-      <a href="../index.html#how">How it goes</a>
-      <a href="../index.html#status">Status</a>
       <a href="index.html" aria-current="page">Docs</a>
+      <a href="plugins/index.html">Plugins</a>
+      <a href="examples.html">Examples</a>
+      <a href="https://github.com/vanvanni/plonkr">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="install.html">Install</a>
     </nav>
   </div>
 </header>
 <div class="wrap"><div class="docs-layout">
-<aside class="sidebar" aria-label="Documentation"><h4>Documentation</h4><nav><a href="index.html">Guide</a>
-<a href="profiles.html">Profiles and locations</a>
-<a href="configuration.html">Configuration and tasks</a>
-<a href="reference.html" aria-current="page">Profile reference</a>
-<a href="repositories.html">Repository SSH keys</a>
-<a href="execution.html">Execution and results</a>
-<a href="examples.html">Examples</a>
-<a href="ai.html">AI assistants</a></nav></aside>
-<main class="article" id="main"><h1 id="variables">Variables file</h1>
-<p><strong>Available in beta.6.</strong> Keep real credentials outside Git. Commit only a commented <code>.plonkr.example</code>.</p>
-<pre><code class="language-hcl"># .plonkr — never commit
+<aside class="sidebar" aria-label="Documentation"></aside>
+<main class="article" id="main"><p class="crumbs"><a href="index.html">docs</a> / <span>write profiles</span></p><h1 id="variables">Variables and secrets</h1>
+<p class="lead">Keep passwords, tokens and machine-specific values in a private <code>.plonkr</code> file next to your profiles, never in Git.</p>
+<pre><code class="language-hcl"># .plonkr (never commit)
 password = file("secrets/password")
-retries = 3
-secure = true</code></pre>
-<h2 id="usage">Use a value</h2>
-<pre><code class="language-hcl">tasks {
-  task "Migrate" {
-    order = 10
-    script = ["./migrate.sh # needs $PLONK_PASSWORD"]
-  }
+retries  = 3
+secure   = true
+
+proxmox {
+  endpoint = "https://pve.lan:8006"
+  secret   = file("secrets/proxmox-token")
 }</code></pre>
-<p>Names match <code>[a-z][a-z0-9_]{0,63}</code>. Values are strings, signed 64-bit integers or bools; heredocs are allowed. Every value is sensitive. No declarations, defaults, interpolation, commands, lists or maps are accepted. Direct scalar references and unlabelled groups are supported since <code>2026.12.0-beta.4</code> (see below). The only function is <code>file("path")</code>. Relative credential paths stay inside the variables file's directory; absolute paths are allowed. Files must be regular, UTF-8 without NUL, owned by the current user or root, not group/other writable, and at most 64 KiB. One trailing newline is removed. Credentials whose Unicode representation HCL would normalize are rejected; ordinary HCL string literals follow HCL normalization.</p>
-<p><strong>Added in 2026.12.0-beta.12:</strong> use <code>plonk.NAME</code> or <code>plonk.GROUP.NAME</code> in any profile value expression: accounts, repositories, task controls, locks, SSH settings, plugin attributes, argument defaults/rules, includes, asset paths and function arguments. Block labels and function names remain HCL syntax. Beta.11 supports only plugin settings/definitions, unit <code>vars</code> and <a href="reference.html#waiting"><code>ssh_connect.identity_file</code></a>; use beta.12 or newer for profile-wide references.</p>
+<p>Commit a <code>.plonkr.example</code> with placeholders instead. <code>plonk init</code> creates both and adds <code>.plonkr</code> to <code>.gitignore</code>.</p>
+
+<h2 id="usage">Two ways to use a value</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Form</th><th>Where</th><th>Example</th></tr></thead><tbody>
+<tr><td><code>plonk.NAME</code></td><td>Any value in a profile: accounts, repositories, locks, SSH settings, plugin settings, arguments, includes, asset paths, function arguments</td><td><code>timezone = plonk.timezone</code></td></tr>
+<tr><td><code>$PLONK_NAME</code></td><td>Inside shell commands and script files, as an environment variable</td><td><code>"./migrate.sh # needs $PLONK_PASSWORD"</code></td></tr>
+</tbody></table></div>
+
+<h3 id="references">plonk.NAME in a profile</h3>
 <pre><code class="language-hcl">configuration {
   timezone = plonk.timezone
-  groups = [{ name = plonk.account, gid = plonk.gid }]
-  users = [{ name = plonk.account, groups = [plonk.account] }]
+  users    = [{ name = plonk.account, groups = [plonk.account] }]
 }
+
+plugin "proxmox" {
+  endpoint     = plonk.proxmox.endpoint
+  token_secret = plonk.proxmox.secret
+}
+
 tasks {
   task "Inspect" {
-    order = plonk.order
+    order  = 10
     script = ["printf '%s' ${shellquote(plonk.proxmox.secret)}"]
   }
 }</code></pre>
-<p>Values keep their string, integer or bool type; a string such as <code>"1000"</code> cannot supply a numeric GID. List and object fields can contain scalar references. This adds value sources to supported fields, not new fields: user <code>uid</code> and <code>password</code> remain unsupported. Use <code>shellquote()</code> for a complete shell argument. Raw interpolation does not escape shell syntax, and values are never reparsed as profile syntax.</p>
-<p>References outside the original plugin/unit/identity locations resolve before graph discovery and argument/flag collection, including references in disabled or bypassed work. Missing discovery values are reported as unresolved by validation/previews; the full plan cannot be checked until they are supplied. Includes and asset paths retain their confinement and Syncthing metadata exclusions. Units in profiles using this expanded interpolation are conservatively installed root-owned with mode <code>0600</code>, including values forwarded through argument defaults or includes.</p>
-<p>In HCL strings, write <code>${PLONK_PASSWORD}</code> to produce the shell form <code>${PLONK_PASSWORD}</code>. The simple <code>$PLONK_PASSWORD</code> form needs no escaping.</p>
-<h2 id="groups">Grouped variables and references</h2>
-<p><strong>Added in 2026.12.0-beta.4.</strong> Group related settings and reference their scalar values:</p>
-<pre><code class="language-hcl"># .plonkr — never commit
-proxmox_token = file("secrets/proxmox-token")
-proxmox {
-  endpoint = "https://pve.lan:8006"
-  id       = "plonkr@pve!deploy"
-  secret   = plonk.proxmox_token
-}</code></pre>
-<pre><code class="language-hcl"># Profile
-plugin "proxmox" {
-  endpoint     = plonk.proxmox.endpoint
-  token_id     = plonk.proxmox.id
-  token_secret = plonk.proxmox.secret
-}</code></pre>
-<p>Groups may nest, with at most 16 name segments per leaf. Each segment uses the same lower-case name rules as flat variables. A reference must name a scalar in the <strong>same variables file</strong>; forward references are allowed. Cycles, missing references, duplicate groups and scalar/group conflicts are rejected. Whole-group references, labelled groups, indexing and computed expressions are unsupported. Empty groups contribute no values.</p>
-<p>Each file resolves its references before merging. Later files override individual leaves and retain their siblings; changing a referenced value in a later file does not recompute earlier aliases. Scalar/group conflicts across files fail.</p>
-<p>Shell environment references use flat names. To use a grouped secret that way, add <code>proxmox_secret = plonk.proxmox.secret</code> in the same variables file and use <code>$PLONK_PROXMOX_SECRET</code>. The beta.12 profile interpolation accepts grouped paths directly, as above. Grouped paths are never converted automatically to underscore names.</p>
-<h2 id="controller-files">Read controller files in plugins</h2>
-<p><strong>Added in 2026.12.0-beta.7.</strong> Define <code>ssh_dir = "/home/alice/.ssh"</code> (Windows: <code>"C:/Users/alice/.ssh"</code>) in your private <code>.plonkr</code>. In a Proxmox definition, use:</p>
-<pre><code class="language-hcl">public_keys = [read_file("${plonk.ssh_dir}/id_rsa.pub")]</code></pre>
-<p><code>ssh_dir</code> is user-defined. HCL uses interpolation to join strings; <code>+</code> is numeric addition. <code>read_file()</code> is available in plugin settings and non-static definition attributes, with the same ownership, permissions, regular-file, UTF-8, NUL and 64 KiB checks as credential files above; text must be NFC-normalized. Relative paths stay inside the setup root even in included profiles; absolute paths are allowed. No tilde or environment expansion. Syncthing metadata paths are refused. Contents, including trailing newlines, are preserved and registered for redaction. Active plugin binding reads files during validation, dry runs and execution; unused definitions and bypassed or disabled work do not read files. The variables file itself still uses <code>file("literal-path")</code>.</p>
-<h2 id="editor">VS Code</h2>
-<p>The Plonkr extension 0.1.3 automatically highlights <code>.plonkr</code>, <code>*.plonkr</code> and <code>.plonkr.example</code>. Type <code>plonk.</code> in a profile to complete flat and grouped variable names from the nearest <code>.plonkr</code> within the workspace, including unsaved edits. Additional workspace-relative sources can be set with <code>plonkr.variablesFiles</code>; this editor setting does not configure CLI discovery. Completion inside a variables file uses that file's own declarations. Suggestions contain names only, never values, and the extension never follows <code>file()</code>. Disk discovery requires a trusted local filesystem workspace; open variables documents can provide names without disk discovery. Use the CLI to validate your actual source selection.</p>
-<h2 id="sources">Find files</h2>
-<p>By default, Plonkr reads <code>.plonkr</code> in the profile's base directory: the profiles root for named profiles (including subfolders), or the selected file's directory for explicit paths. An explicit <code>--profiles-dir</code> overrides the base directory. No home/current-directory search is performed. An absent default file is silent. Set <code>PLONK_FILE_DISCOVERY=off</code> to disable discovery.</p>
-<p>Add files with repeatable <code>--plonk-file PATH</code> on run or validate, or <code>PLONK_FILE</code> as an OS path list (colon on Unix, semicolon on Windows). Precedence is default, environment list, then flags; later files win. Explicit missing files fail. Files are loaded only when the run needs a variable. Sources and overrides are reported by path and name, never value.</p>
-<h2 id="checks">Check and preview</h2>
-<p><code>plonk validate PROFILE</code> and <code>plonk run HOST PROFILE --dry-run</code> report unresolved variables without connecting or failing merely because a value is absent. Validation notes unused values and values too short to mask. An executing run requires all active values before reading deploy keys, creating a journal or connecting.</p>
-<p>The variables file is limited to 1 MiB and 1024 values and groups (1024 scalar leaves across merged files); each value is at most 64 KiB. Unix requires the effective user's ownership and no group/other access (<code>chmod 600 PATH</code>). Windows requires ownership by the current user, or by Administrators when that group is enabled in the process token (as in an elevated process); credential files may also be owned by SYSTEM. Windows warns about access beyond the user, SYSTEM and Administrators. Symlinks are followed and checks apply to the open target descriptor. Git-tracked source files are refused; untracked files not ignored generate a warning. Missing or slow Git checks are reported as skipped.</p>
-<h2 id="transport">Environment and output</h2>
-<p>Shell environment values travel as a base64 header over SSH input; the target requires POSIX sh, base64, setsid, mkfifo and mktemp. Each step gets only mentioned environment variables, with a 128 KiB combined value limit, and its own input is preserved. Since beta.12, interpolated commands and generated managed scripts also travel over stdin through the monitored session, keeping command text out of SSH argv. Interpolated commands must be UTF-8 without NUL and at most 1 MiB. Variable steps and profiles using interpolation cannot use <code>--tty</code>. Variables do not carry into later steps. Child processes inherit per-step environment values; root and the same user can inspect a running process's environment. Values used as hostnames, file paths or managed names appear where those settings are applied. Scripts can expose values through their own arguments or files.</p>
-<p>A watchdog monitors the SSH input channel. A separate payload terminator gives the command its own EOF while the channel remains open. When SSH reports closure, the watchdog kills the step's process group, including ordinary descendants. Normal completion also ends remaining processes in that group. Network partitions are detected according to SSH/TCP timeouts; termination is not instantaneous. A process that explicitly detaches into another session can escape the group.</p>
-<p>Each variable session uses a mode-0600 FIFO inside a private mode-0700 temporary directory. The FIFO carries data in kernel memory; no regular file stores the header, values or payload. The FIFO and directory are removed at session exit. Plonkr preserves the command's original umask, input bytes and exit status.</p>
-<p>Plonkr masks exact raw, base64, URL-encoded, JSON-escaped and long multiline fragments in received output and logs. Values shorter than four bytes are not masked in output; validation warns. Hashes, prefixes and arbitrary transformations are not recognized. Avoid printing credentials. Go/HCL strings cannot be securely erased; owned buffers are cleared.</p>
-<p>See the <a href="reference.html#variables">reference</a> and the repository's commented <code>.plonkr.example</code>.</p>
+<ul>
+<li>Values keep their type: a string <code>"1000"</code> cannot fill a numeric <code>gid</code>.</li>
+<li>Wrap values in <code>shellquote()</code> when you put them in a shell command. Plain interpolation does not escape anything.</li>
+<li>Block labels and function names stay literal; references only fill values. They add no new fields: there is still no user <code>uid</code> or <code>password</code>.</li>
+<li>Steps that use <code>$PLONK_</code> values, and profiles that interpolate values into commands, cannot use <code>--tty</code>.</li>
+</ul>
+
+<h3 id="environment">$PLONK_NAME in shell</h3>
+<p>Each shell step receives only the variables it mentions, as <code>PLONK_</code> plus the name in upper case. A mention in a comment counts, so <code>"./migrate.sh # needs $PLONK_PASSWORD"</code> hands <code>PLONK_PASSWORD</code> to <code>migrate.sh</code>. Values do not carry into later steps.</p>
+<p>In an HCL string, <code>$PLONK_PASSWORD</code> needs no escaping. For the braced form, write <code>$${PLONK_PASSWORD}</code>; HCL turns it into <code>${PLONK_PASSWORD}</code>.</p>
+<p>Environment names are flat. To use a grouped value in shell, add an alias in the same file, such as <code>proxmox_secret = plonk.proxmox.secret</code>, then use <code>$PLONK_PROXMOX_SECRET</code>.</p>
+
+<h2 id="syntax">What a variables file may contain</h2>
+<ul>
+<li><strong>Names</strong> match <code>[a-z][a-z0-9_]{0,63}</code>.</li>
+<li><strong>Values</strong> are strings (heredocs allowed), signed 64-bit integers or bools. No lists, maps, defaults or expressions.</li>
+<li><strong><code>file("path")</code></strong> reads a credential file. Relative paths stay inside the variables file's folder; absolute paths are allowed. One trailing newline is removed.</li>
+<li><strong>Groups</strong> nest related values, up to 16 segments deep, and are referenced as <code>plonk.group.name</code>.</li>
+<li><strong>References</strong> such as <code>secret = plonk.proxmox_token</code> point to another scalar in the same file. Forward references work; cycles and missing names fail.</li>
+</ul>
+<p>Every value is treated as sensitive. Whole-group references, labelled groups and indexing are not supported.</p>
+
+<h2 id="controller-files">Read local files in plugins</h2>
+<p><code>read_file()</code> reads a text file on your computer into a plugin setting or definition, for example a public key for a new container:</p>
+<pre><code class="language-hcl"># .plonkr
+ssh_dir = "/home/alice/.ssh"        # Windows: "C:/Users/alice/.ssh"
+
+# profile
+public_keys = [read_file("${plonk.ssh_dir}/id_ed25519.pub")]</code></pre>
+<p>Join strings with interpolation (<code>+</code> is numeric addition). Relative paths stay inside the setup root; there is no <code>~</code> or environment expansion. The file passes the same checks as credential files, contents are kept exactly and are masked in output. Unused definitions and skipped work do not read files.</p>
+
+<h2 id="sources">Which files are loaded</h2>
+<ol>
+<li>The default <code>.plonkr</code> in the profiles root (or, for a profile loaded by path, its folder). A missing default file is fine. Set <code>PLONK_FILE_DISCOVERY=off</code> to skip it.</li>
+<li>Files listed in <code>PLONK_FILE</code>, separated by <code>:</code> on Unix and <code>;</code> on Windows.</li>
+<li>Files passed with <code>--plonk-file PATH</code> (repeatable) on <code>run</code> or <code>validate</code>.</li>
+</ol>
+<p>Later files win, value by value. An explicitly named file that is missing is an error. Output names sources and overridden names, never values.</p>
+
+<h2 id="checks">File safety checks</h2>
+<ul>
+<li><strong>Unix:</strong> owned by you with no group or other access (<code>chmod 600 .plonkr</code>).</li>
+<li><strong>Windows:</strong> owned by you, or by Administrators in an elevated process. Plonkr warns about access granted to other accounts.</li>
+<li>A <code>.plonkr</code> tracked by Git is refused. One that is untracked but not ignored gives a warning.</li>
+<li>Credential files read with <code>file()</code> must be regular files, UTF-8 without NUL, owned by you or root, not group- or world-writable, and at most 64 KiB.</li>
+<li>Limits: 1 MiB per variables file, 1024 values, 64 KiB per value.</li>
+</ul>
+
+<h2 id="previews">Validation and previews</h2>
+<p><code>plonk validate</code> and <code>--dry-run</code> list unresolved variables instead of failing, and validation points out unused values and values too short to mask. A real run needs every active value before it reads deploy keys, opens a log or connects.</p>
+
+<h2 id="transport">How values travel and stay hidden</h2>
+<ul>
+<li>Values and interpolated commands are sent over the SSH session's input, not as command-line arguments. The target needs POSIX <code>sh</code>, <code>base64</code>, <code>setsid</code>, <code>mkfifo</code> and <code>mktemp</code>.</li>
+<li>Each step's values travel through a private FIFO in a mode-0700 temporary folder. Nothing is written to a regular file, and the folder is removed afterwards.</li>
+<li>If the SSH connection closes, the step's process group is stopped.</li>
+<li>Output and logs mask values in raw, base64, URL-encoded, JSON-escaped and multi-line forms. Values shorter than four bytes cannot be masked.</li>
+</ul>
+<div class="notice"><p><strong>Masking is a safety net, not a guarantee.</strong> Hashes or other transformations of a secret are not recognised, and root or the same user can read a running process's environment on the target. Avoid printing credentials.</p></div>
 </main>
-<aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#variables">Variables file</a><a href="#usage">Usage</a><a href="#sources">Sources</a><a href="#checks">Checks</a><a href="#transport">Transport</a></nav></aside>
+<aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#variables">Variables and secrets</a>
+<a href="#usage">Two ways to use a value</a>
+<a href="#syntax">File contents</a>
+<a href="#controller-files">Read local files</a>
+<a href="#sources">Which files are loaded</a>
+<a href="#checks">File safety checks</a>
+<a href="#previews">Validation and previews</a>
+<a href="#transport">How values travel</a></nav></aside>
 </div></div>
-<footer class="site-footer">
+<footer class="site-footer docs-footer">
   <div class="wrap">
-    <div class="foot-base" style="margin-top:0;border-top:0;padding-top:0">
+    <div class="foot-base">
       <span>plonkr · documentation</span>
       <span>Pre-release docs · plonkr.dev</span>
     </div>
