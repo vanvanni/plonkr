@@ -108,7 +108,7 @@ func decodeAccount(d *plugin.Decoder) (operation, error) {
 	if !accountPattern.MatchString(o.user) || !hostPattern.MatchString(o.host) {
 		return o, errors.New("user or host is invalid; user supports letters, digits, underscore, dot and hyphen")
 	}
-	if strings.EqualFold(o.user, "root") || strings.EqualFold(o.user, "mysql") || strings.EqualFold(o.user, "mariadb.sys") {
+	if slices.Contains([]string{"root", "mysql", "mariadb.sys"}, strings.ToLower(o.user)) {
 		return o, errors.New("built-in MariaDB accounts cannot be managed")
 	}
 	return o, nil
@@ -124,7 +124,9 @@ func decodeUser(d *plugin.Decoder) (operation, error) {
 		return o, err
 	}
 	p := o.password.Reveal()
-	if p == "" || len(p) > 4096 || !utf8.ValidString(p) || strings.ContainsFunc(p, unicode.IsControl) {
+	invalidLength := p == "" || len(p) > 4096
+	invalidText := !utf8.ValidString(p) || strings.ContainsFunc(p, unicode.IsControl)
+	if invalidLength || invalidText {
 		return o, errors.New("password must be non-empty UTF-8, at most 4096 bytes, without control characters")
 	}
 	return o, nil
@@ -212,7 +214,8 @@ func literal(value string) string { return "'" + strings.ReplaceAll(value, "'", 
 
 func execute(ctx context.Context, r plugin.Run[settings], sql string) error {
 	command := `command -v mariadb >/dev/null 2>&1 || { echo 'MariaDB client is required on the SSH target' >&2; exit 1; }
-if ! mariadb --no-defaults --protocol=socket --user=root --default-character-set=utf8mb4 --batch --binary-mode --silent --skip-reconnect`
+if ! mariadb --no-defaults --protocol=socket --user=root --default-character-set=utf8mb4 \
+  --batch --binary-mode --silent --skip-reconnect`
 	if r.Client.socket != "" {
 		command += " --socket=" + posix.Quote(r.Client.socket)
 	}
