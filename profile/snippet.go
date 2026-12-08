@@ -121,11 +121,11 @@ func (l *profileLoader) expandSnippet(name string, stack []string, supplied map[
 	ctx := l.program.variableContext(argumentContext(values))
 	if len(l.program.preparationNames) > 0 {
 		eval := ctx.NewChild()
-		eval.Functions = scriptContext.Functions
+		eval.Functions = l.program.phase(PhaseScript).Functions
 		recordExpressionSecrets(l.secrets, definition.expression.(hclsyntax.Expression), eval)
 	}
 	expr := scopedExpression{Expression: definition.expression, context: ctx}
-	value, diagnostics := expr.Value(scriptContext)
+	value, diagnostics := expr.Value(l.program.phase(PhaseScript))
 	if diagnostics.HasErrors() {
 		return compiledSnippet{}, diagnostics
 	}

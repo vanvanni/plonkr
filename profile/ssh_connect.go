@@ -169,7 +169,7 @@ func taskNeedsSSH(t Task) bool {
 		return true
 	}
 	for _, s := range t.Steps {
-		if s.Op != OpPlugin && s.Op != OpLog && s.Op != OpWait && s.Op != OpSSHConnect {
+		if s.RequiresTarget || (s.Op != OpPlugin && s.Op != OpLog && s.Op != OpWait && s.Op != OpSSHConnect) {
 			return true
 		}
 	}
