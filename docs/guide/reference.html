@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Profile reference — Plonkr</title>
 <meta name="description" content="Every key a Plonkr profile accepts, what it does and its default.">
-<meta name="theme-color" content="#0D0E12">
+<meta name="theme-color" content="#26262C">
 <link rel="canonical" href="https://plonkr.dev/guide/reference.html">
 <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
@@ -21,24 +21,18 @@
     <a class="logo" href="../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
     <nav class="nav" id="site-nav" aria-label="Main navigation">
-      <a href="../index.html#compare">The problem</a>
-      <a href="../index.html#how">How it goes</a>
-      <a href="../index.html#status">Status</a>
       <a href="index.html" aria-current="page">Docs</a>
+      <a href="plugins/index.html">Plugins</a>
+      <a href="examples.html">Examples</a>
+      <a href="https://github.com/vanvanni/plonkr">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="install.html">Install</a>
     </nav>
   </div>
 </header>
 <div class="wrap"><div class="docs-layout">
-<aside class="sidebar" aria-label="Documentation"><h4>Documentation</h4><nav><a href="index.html">Guide</a>
-<a href="profiles.html">Profiles and locations</a>
-<a href="configuration.html">Configuration and tasks</a>
-<a href="reference.html" aria-current="page">Profile reference</a>
-<a href="repositories.html">Repository SSH keys</a>
-<a href="execution.html">Execution and results</a>
-<a href="examples.html">Examples</a>
-<a href="ai.html">AI assistants</a></nav></aside>
-<main class="article" id="main"><p class="kicker">docs / beta — no stable release yet</p><h1 id="overview">Profile reference</h1>
-<p class="lead">Every key a profile accepts, what it does, and its default.</p><p>Profiles are <a href="https://github.com/hashicorp/hcl">HCL</a> files ending in <code>.hcl</code>. Beta.3 also supports <code>.pnk</code> profiles and snippets with identical syntax. Named profiles and extensionless includes prefer <code>.hcl</code>, then try <code>.pnk</code> only if the HCL file is missing; explicit paths select the specified file. Values accept literals and declared <code>args.NAME</code> inputs of the stated type. Plonkr does not convert configuration values between strings, numbers and bools, and unknown keys are rejected.</p>
+<aside class="sidebar" aria-label="Documentation"></aside>
+<main class="article" id="main"><p class="crumbs"><a href="index.html">docs</a> / <span>reference</span></p><h1 id="overview">Profile reference</h1>
+<p class="lead">Every key a profile accepts, what it does, and its default.</p><p>Profiles are <a href="https://github.com/hashicorp/hcl">HCL</a> files ending in <code>.hcl</code>. <code>.pnk</code> profiles and snippets use identical syntax. Named profiles and extensionless includes prefer <code>.hcl</code>, then try <code>.pnk</code> only if the HCL file is missing; explicit paths select the specified file. Values accept literals and declared <code>args.NAME</code> inputs of the stated type. Plonkr does not convert configuration values between strings, numbers and bools, and unknown keys are rejected.</p>
 <pre><code class="language-hcl">name    = "Prepare application machine"
 include = ["base"]
 
@@ -59,6 +53,8 @@ tasks { ... }              # at most one</code></pre>
 <tr><td><code>repository "LABEL"</code></td><td>block</td><td>A Git checkout on the target. See <a href="#repository">repository</a>.</td></tr>
 <tr><td><code>unit "NAME"</code></td><td>block</td><td>A systemd unit rendered from a template. See <a href="#unit">unit</a>.</td></tr>
 <tr><td><code>tasks</code></td><td>block</td><td>The ordered work to run. See <a href="#tasks">tasks</a>.</td></tr>
+<tr><td><code>plugin "NAME"</code></td><td>block</td><td>Load and configure a plugin. See the <a href="plugins/index.html">plugin catalog</a>.</td></tr>
+<tr><td><code>plonkr</code></td><td>block</td><td>Selected profile only: rename the snippets, scripts and files folders. See <a href="profiles.html#layout">asset folders</a>.</td></tr>
 </tbody></table></div>
 <p>A profile must expand to between 1 and 10,000 steps. The legacy prototype blocks <code>script</code>, <code>scripts</code> and <code>account</code> are rejected with an error.</p>
 <h2 id="arguments">Arguments</h2>
@@ -111,113 +107,12 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
 <p>HCL preserves the type of a single-value interpolation: <code>"${args.port}"</code> remains numeric when <code>port</code> is an integer. Unit <code>vars</code> require strings. Interpolate numbers into complete strings, for example <code>exec_start = "/usr/bin/server --port ${args.port}"</code>.</p>
 <p>Verified on Ubuntu 24.04 with Go 1.26.0 by the Multipass acceptance suite, including real terminal retries, defaults, cancellation, TUI startup after questions and literal shell quoting. Native Windows console interaction and SSH transport remain unverified.</p>
 <h2 id="plugins">Plugins</h2>
-<p>Beta.6 includes the internal framework for first-party compiled-in integrations and the <a href="variables.html"><code>.plonkr</code> variables file</a>. <strong>2026.12.0-beta.2 adds the first provider, <a href="#proxmox">Proxmox LXC</a>.</strong> Creation, static/DHCP discovery, repeat runs, updates and SSH have been exercised on Proxmox VE 9.2.21 with Ubuntu 26.04 from a Windows controller. Other versions remain unverified.</p>
-<p>The framework loads settings with <code>plugin "provider" { ... }</code>, accepts named definitions with <code>provider "label" { action = "object" ... }</code>, and calls them in order with <code>provider("label", ...)</code> in <code>setup</code>. Settings merge across includes; conflicting values and duplicate definition names fail before execution. Sensitive inline string attributes are redacted.</p>
-<p>Object actions create, update, replace or explicitly delete with <code>ensure = "absent"</code>. Identity mismatches fail. Every delete, replacement or destructive operation requires terminal approval or <code>--auto-approve</code>. Removing a definition never deletes anything; there is no state file or rollback.</p>
-<p><code>validate</code> is offline. A plugin dry run may read its external API and show differences, but never modifies objects or uses SSH. Bypassed and flag-disabled steps do not connect. Plugin runs retain the live UI, briefly releasing the terminal for approval prompts before resuming the same view. Plugin calls buffer up to 1 MiB before redaction and show their sanitized diff before approval; core SSH output streams through a redactor that handles credentials split across writes.</p>
-<p><code>plonk run PROFILE</code> omits HOST for controller-only profiles or profiles that select a runtime target with <code>ssh_connect</code>. Without a connection block, SSH work and task locks require <code>plonk run HOST PROFILE</code>, even when those steps are disabled.</p>
-<h3 id="proxmox">Proxmox LXC (2026.12.0-beta.2+)</h3>
-<p>For database provisioning, see <a href="#mariadb">MariaDB</a>.</p>
-<p>Use 2026.12.0-beta.2 or newer. Load <code>plugin "proxmox"</code>, define <code>proxmox "web"</code> with <code>action = "lxc_create"</code>, and call <code>proxmox("web")</code> in setup. This remains a managed-object action: reruns reconcile matching containers; unrelated objects are refused. Only LXC is supported in this first provider.</p>
-<pre><code class="language-hcl">plugin "proxmox" {
-  endpoint     = "https://pve.lan:8006"
-  token_id     = "plonkr@pve!deploy"
-  token_secret = plonk.proxmox_token
-}
-
-proxmox "web" {
-  action      = "lxc_create"
-  node        = "pve1"
-  vmid        = 120
-  template    = "local:vztmpl/ubuntu-26.04-standard_REPLACE_amd64.tar.zst"
-  cores       = 2
-  memory      = 2048
-  nesting     = true
-  rootfs      = { storage = "local-lvm", size = 16 }
-  network     = { bridge = "vmbr0", ip = "dhcp" }
-  public_keys = ["ssh-ed25519 REPLACE-WITH-YOUR-COMPLETE-PUBLIC-KEY"]
-}
-
-tasks {
-  task "Container" {
-    order = 10
-    setup = [proxmox("web")]
-  }
-  task "Connect" {
-    order = 20
-    ssh_connect {
-      source  = "proxmox.web"
-      user    = "root"
-      timeout = "3m"
-    }
-  }
-  task "Configure" {
-    order  = 30
-    script = ["hostname", "id"]
-  }
-}</code></pre>
-<p>Replace the endpoint, node, unused VMID, exact downloaded template volume ID, storage, bridge and public key. Keep <code>proxmox_token = "YOUR-SECRET"</code> in a private, Git-ignored <code>.plonkr</code> in the setup directory. Run <code>plonk validate web</code>, <code>plonk run web --dry-run</code>, then <code>plonk run web</code>. No HOST argument is needed.</p>
+<p>Plugins add managed objects outside the machine's own setup. Load one with <code>plugin "provider" { ... }</code>, declare named definitions with <code>provider "label" { action = "object" ... }</code>, and call them in order with <code>provider("label", ...)</code> in <code>setup</code>. <a href="plugins/index.html">How plugins work</a> covers approval, previews and running without a host.</p>
 <div class="table-wrap"><table>
-<thead><tr><th>Plugin setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>endpoint</code></td><td>required</td><td>HTTPS origin, optionally ending in <code>/api2/json</code>; no credentials, query or fragment.</td></tr>
-<tr><td><code>token_id</code>, <code>token_secret</code></td><td>required</td><td>Full <code>USER@REALM!TOKEN</code> ID and sensitive secret. API authorization is separate from SSH login.</td></tr>
-<tr><td><code>tls_fingerprint</code></td><td>system CAs</td><td>Optional SHA-256 leaf certificate pin (hex, optional colons), replacing CA/hostname validation. Verify through a trusted channel. Cannot be combined with insecure = true.</td></tr>
-<tr><td><code>insecure</code></td><td><code>false</code></td><td>Since 2026.12.0-beta.10: set true to disable HTTPS certificate and hostname verification without a trust prompt. Traffic stays encrypted but server identity is not verified. Cannot be combined with tls_fingerprint.</td></tr>
-<tr><td><code>timeout</code></td><td><code>"10m"</code></td><td>Per-operation API deadline, 1s–1h. Each HTTP request also has a 30s limit.</td></tr>
+<thead><tr><th>Plugin</th><th>Actions</th><th>Since</th></tr></thead><tbody>
+<tr><td id="proxmox"><a href="plugins/proxmox.html">Proxmox LXC</a></td><td><code>lxc_create</code></td><td><code>2026.12.0-beta.2</code></td></tr>
+<tr><td id="mariadb"><a href="plugins/mariadb.html">MariaDB</a></td><td><code>database</code>, <code>user</code>, <code>grant</code></td><td><code>2026.12.0-beta.13</code></td></tr>
 </tbody></table></div>
-<p>Since <strong>2026.12.0-beta.9</strong>, a certificate that fails system CA/hostname validation offers a default-no trust prompt in a terminal. Verify the displayed SHA-256 fingerprint through a trusted channel. Approval pins that exact certificate for the run before API credentials or HTTP requests are sent; a later certificate change fails. Profiles and system trust stay unchanged. A configured <code>tls_fingerprint</code> mismatch never offers an override. Neither <code>--auto-approve</code> nor <code>--force</code> approves HTTPS identity. Unattended runs require CA trust, a verified pin, or explicit <code>insecure = true</code>. Offline validation does not connect; API dry-run previews can prompt because they read Proxmox. Only the failed TLS handshake is retried after approval; sent mutations are never retried automatically.</p>
-<div class="table-wrap"><table>
-<thead><tr><th>LXC attribute</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>action</code></td><td>required</td><td><code>"lxc_create"</code>.</td></tr>
-<tr><td><code>node</code>, <code>vmid</code></td><td>required, static</td><td>Node name and cluster-wide integer ID, 100–999999999. Conflicting type/node/identity is refused.</td></tr>
-<tr><td><code>template</code></td><td>required</td><td>Existing <code>STORAGE:vztmpl/FILENAME</code>. No automatic download. Changes force replacement.</td></tr>
-<tr><td><code>hostname</code></td><td>definition label</td><td>Valid DNS hostname.</td></tr>
-<tr><td><code>cores</code>, <code>memory</code></td><td>required</td><td>CPU count (1–8192), RAM in MiB (16–1073741824).</td></tr>
-<tr><td><code>rootfs</code></td><td>required</td><td>Object with <code>storage</code> and whole-GiB <code>size</code> (1–1048576). Storage or size changes force replacement in this version.</td></tr>
-<tr><td><code>network</code></td><td>required</td><td>Object with <code>bridge</code>, <code>ip</code> (<code>"dhcp"</code> or static IPv4 CIDR), and optional static <code>gateway</code>. Manages <code>net0</code> with optional guest interface <code>name</code> (default <code>"eth0"</code>) and VLAN <code>tag</code> (1–4094). Omit <code>tag</code> to leave it unmanaged, or set it to <code>0</code> to clear it. Other network options and interfaces are retained.</td></tr>
-<tr><td><code>public_keys</code></td><td>required</td><td>One or more full OpenSSH public keys without options, injected for root. Changed keys force replacement; comments/order are ignored. Guest-side key edits are not detected.</td></tr>
-<tr><td><code>root_password</code></td><td>optional, sensitive</td><td>Initial guest root password. Reference a private <code>.plonkr</code> value, for example <code>plonk.proxmox.root_password</code>. It is sent only at creation and does not rotate passwords, enable SSH password login, or replace public keys.</td></tr>
-<tr><td><code>unprivileged</code></td><td><code>true</code></td><td>Privilege mode. Changes force replacement.</td></tr>
-<tr><td><code>nesting</code></td><td><code>false</code></td><td>Enable container nesting. Changes may require a manual restart.</td></tr>
-<tr><td><code>start</code></td><td><code>true</code></td><td>Ensure running. False leaves runtime state alone; it never stops an existing container.</td></tr>
-<tr><td><code>start_on_boot</code></td><td>optional</td><td>Whether Proxmox starts the container when the node boots. Independent of <code>start</code>. If omitted, new containers use the Proxmox default (off) and existing settings are left unchanged.</td></tr>
-<tr><td><code>ensure</code></td><td><code>"present"</code></td><td>Use <code>"absent"</code> for explicit deletion with approval.</td></tr>
-</tbody></table></div>
-<p><code>network.name</code>, <code>network.tag</code>, <code>root_password</code>, and <code>start_on_boot</code> are available since <code>2026.12.0-beta.5</code>. These options have been tested against a simulated API, not a live Proxmox node.</p>
-<p>VS Code extension 0.1.4 offers completion and hover help for these fields, including inside the <code>network</code> object. The password completion inserts a <code>plonk</code> variable reference, not a credential.</p>
-<p>For static networking use <code>network = { bridge = "vmbr0", ip = "192.168.1.120/24", gateway = "192.168.1.1" }</code>; keep the same connection task. DHCP discovery polls Proxmox's runtime interfaces API, accepting legacy <code>inet</code> and newer <code>ip-addresses</code> formats. It selects usable IPv4 on the configured interface, ignores loopback/link-local/IPv6, and refuses multiple candidates. No guest agent or hypervisor SSH is needed. Discovery and authenticated SSH share the connection timeout.</p>
-<p>Your controller needs a route to the guest and the matching private key in OpenSSH configuration or its agent. The template must provide sshd and root key login. The provider never sends SSH private keys, and existing SSH host-key policy is retained. The API token needs audit/allocation/configuration/power permissions for the intended VMIDs, template and rootfs storage access, and bridge/SDN access as applicable. Privileged containers need additional rights. Consult your installed Proxmox version's <a href="https://pve.proxmox.com/pve-docs/api-viewer/">API viewer</a>; token ACLs are intersected with user ACLs when privilege separation is enabled.</p>
-<p>Keep the versioned Plonkr marker in the container description. It records the definition label, template and public-key hash; unmanaged existing containers are not adopted. CPU, RAM, hostname, network, nesting and boot startup changes use a configuration digest guard. Pending restart changes fail with guidance; no automatic restart occurs. Approved deletion/replacement gracefully shuts down running containers with a 60s timeout and no forced stop. Replacement deletes before creating; no rollback or controller state file exists. Concurrent operations against the same container are unsupported.</p>
-<p>Dry runs read the API without mutation, DHCP discovery or SSH. Failed requests stop the run; mutations are not automatically retried. Cancellation may leave a Proxmox task running: inspect the server before retrying after a timeout or lost response.</p>
-<p>A completed task with <code>WARNINGS: N</code> is successful. Plonkr shows its warning count and available warning details, then continues. For creation with a root password, Plonkr reports only the warning count and leaves details in Proxmox. Failures still stop the run. Ubuntu 26.04's systemd 259 triggers a nesting warning from Proxmox, so the example explicitly enables <code>nesting = true</code>.</p>
-<h3 id="mariadb">MariaDB (2026.12.0-beta.13+)</h3>
-<p><strong>Simple syntax (2026.12.0-beta.14+):</strong> declare <code>users = [{ name = "ogp", password = plonk.database.password, host = "localhost", grants = [{ database = "app", privileges = ["SELECT"] }] }]</code> in <code>plugin "mariadb"</code>. Call <code>mariadb_create_database({ name = "app" })</code>, <code>mariadb_create_users()</code> or <code>mariadb_create_user("ogp")</code> from task <code>script</code> or snippet <code>commands</code>. An optional second host selects an account when its name is ambiguous. Users are provisioned in list order, each followed by its additive grants; an omitted grants list grants no rights. Host defaults to <code>localhost</code>. Unknown/ambiguous accounts, duplicate user/host pairs and invalid catalog entries fail before tasks execute. Existing databases and tables are preserved. Distinct <code>users</code> lists across includes conflict. These calls support flags, locks and bypasses and can mix with shell steps. The existing definition syntax below continues to work.</p>
-<p>An optional standalone task containing <code>mariadb_connect {}</code> checks root socket access on the current SSH target with <code>SELECT 1</code>. It accepts no attributes and cannot share its task with setup, script, lock or SSH connection blocks. It does not hold a persistent SQL session. Without it, operations use the same local socket defaults. All MariaDB steps require HOST or a completed <code>ssh_connect</code>. Validation and dry runs are offline, including this connection check. A batch stops at the first failed user or grant without rollback and is limited to 10,000 user/grant operations. <strong>These additions require beta.14 or newer.</strong> See the <a href="https://github.com/vanvanni/plonkr/tree/prerelease/examples/mariadb">examples and complete behavior</a>.</p>
-<p>Load <code>plugin "mariadb" {}</code>, declare named <code>mariadb</code> blocks, and call <code>mariadb("LABEL", ...)</code> in task <code>setup</code>. Requires the running MariaDB server and client on the Linux SSH target, root Unix-socket authentication and noninteractive sudo for other SSH accounts. Optional plugin setting <code>socket</code> selects an absolute target socket path. Client option files are ignored.</p>
-<div class="table-wrap"><table><thead><tr><th>Action</th><th>Required attributes</th><th>Optional attributes</th><th>Behavior</th></tr></thead><tbody>
-<tr><td><code>database</code></td><td><code>database</code></td><td><code>charset</code>, <code>collation</code></td><td>Create missing database; preserve existing data and charset/collation.</td></tr>
-<tr><td><code>user</code></td><td><code>user</code>, sensitive <code>password</code></td><td><code>host</code> (localhost)</td><td>Create or set password authentication for the exact account; replaces existing authentication methods.</td></tr>
-<tr><td><code>grant</code></td><td><code>database</code>, <code>user</code>, <code>privileges</code> (string list)</td><td><code>host</code> (localhost), <code>grant_option</code> (false)</td><td>Add database-level rights to an existing account, including on a future database. Database underscores match literally.</td></tr>
-</tbody></table></div>
-<pre><code class="language-hcl">plugin "mariadb" {}
-mariadb "account" {
-  action   = "user"
-  user     = "application"
-  password = plonk.database.password
-}
-mariadb "access" {
-  action     = "grant"
-  database   = "application_archive"
-  user       = "application"
-  privileges = ["SELECT", "INSERT"]
-}
-tasks {
-  task "Database access" {
-    order = 10
-    setup = [mariadb("account", "access")]
-  }
-}</code></pre>
-<p>Keep the password in a private, ignored <code>.plonkr</code>. Grants do not create databases or passwordless users; provision a missing user first. For an existing account, omit the user action to preserve its credentials. Rights are additive; removing them from a profile does not revoke them. There are no global/table grants or delete/revoke actions. System databases and built-in accounts are refused. SQL and passwords travel over SSH stdin, without temporary credential files. Client diagnostics are suppressed to avoid echoing SQL; server-side logging depends on your MariaDB configuration. Previews are offline and do not inspect the server. Execution stops at the first failure without rollback. See the <a href="https://github.com/vanvanni/plonkr/tree/prerelease/examples/mariadb">complete example, supported privileges and input limits</a>.</p>
 <h2 id="configuration">configuration</h2>
 <p>Declares the accounts and timezone the machine should have. Groups and users with <code>create = true</code> (the default) and the timezone become an automatic first task called <strong>Configuration</strong>, which runs groups, users, then timezone. It runs before your own tasks unless an explicit <code>ssh_connect</code> is present; then it runs immediately after connection.</p>
 <div class="table-wrap"><table>
@@ -282,7 +177,7 @@ tasks {
 <div class="table-wrap"><table>
 <thead><tr><th>Key</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>source</code></td><td>string</td><td>required</td><td>Template path relative to the <code>files/</code> directory next to your profiles. It cannot leave that directory. UTF-8, at most 1 MiB.</td></tr>
+<tr><td><code>source</code></td><td>string</td><td>required</td><td>Template path relative to <code>files_dir</code> (default <code>files/</code>). It cannot leave that folder. UTF-8, at most 1 MiB.</td></tr>
 <tr><td><code>vars</code></td><td>object of strings</td><td>none</td><td>Values substituted into the template as <code>${name}</code>, using HCL template syntax.</td></tr>
 </tbody></table></div>
 <pre><code class="language-hcl">unit "example.service" {
@@ -300,12 +195,12 @@ tasks {
 <tr><td><code>order</code></td><td>integer</td><td>required</td><td>Position of the task, 0 or higher. Must be unique within the profile.</td></tr>
 <tr><td><code>bypass</code></td><td>bool</td><td><code>false</code></td><td>Skip this task and report it as bypassed. <code>plonk run --bypass "NAME"</code> does the same for a single run.</td></tr>
 <tr><td><code>ssh_connect</code></td><td>block</td><td>none</td><td>Select an SSH target at runtime, in its own task. See <a href="#waiting">connection settings</a>.</td></tr>
-<tr><td><code>mariadb_connect</code></td><td>block</td><td>none</td><td>Beta.14+: optional standalone root socket access check on the current SSH target. See <a href="#mariadb">MariaDB</a>.</td></tr>
+<tr><td><code>mariadb_connect</code></td><td>block</td><td>none</td><td>Beta.14+: optional standalone root socket access check on the current SSH target. See <a href="plugins/mariadb.html#connect">MariaDB</a>.</td></tr>
 <tr><td><code>lock</code></td><td>block</td><td>none</td><td>Bypass this task when the target already matches. See <a href="#lock">lock</a>.</td></tr>
 <tr><td><code>setup</code></td><td>list</td><td>none</td><td>Managed operations on declared resources, plus <code>flag()</code>, <code>log()</code>, the <a href="#waiting">waiting</a> functions and <a href="#plugins">plugin</a> calls. See <a href="#functions">functions</a>.</td></tr>
 <tr><td><code>script</code></td><td>list</td><td>none</td><td>Shell commands as strings, plus <code>run()</code>, <code>flag()</code>, <code>log()</code> and the <a href="#waiting">waiting</a> functions. Each string runs in its own remote shell, so a <code>cd</code> does not carry over.</td></tr>
 </tbody></table></div>
-<p>Each task needs at least one step in <code>setup</code> or <code>script</code>, or one standalone <a href="#waiting"><code>ssh_connect</code> block</a> (beta.14+: alternatively <a href="#mariadb"><code>mariadb_connect</code></a>).</p>
+<p>Each task needs at least one step in <code>setup</code> or <code>script</code>, or one standalone <a href="#waiting"><code>ssh_connect</code> block</a> (beta.14+: alternatively <a href="plugins/mariadb.html#connect"><code>mariadb_connect</code></a>).</p>
 <h3 id="lock">lock</h3>
 <p>An optional block inside a task. When it holds, the whole task is bypassed and the run moves on to the next task. Both keys are optional, but at least one is required, and they can be combined. The task is bypassed only when <strong>every</strong> directive you set holds; if any one does not, the task runs.</p>
 <div class="table-wrap"><table>
@@ -341,15 +236,15 @@ tasks {
 <tr><td><code>repo("LABEL")</code></td><td>setup</td><td>Install the deploy key and clone a declared repository. An existing matching checkout is verified, not updated.</td></tr>
 <tr><td><code>unit("NAME")</code></td><td>setup</td><td>Install a declared unit file.</td></tr>
 <tr><td><code>run("SNIPPET", ...)</code></td><td>script</td><td>Insert the commands of one or more <a href="#snippets">snippets</a>.</td></tr>
-<tr><td><code>script("FILE")</code></td><td>script</td><td>Load a local POSIX shell script beneath <code>scripts_dir</code> as one remote shell step. The filename is literal; see <a href="profiles.html#layout">local scripts and directory settings</a>.</td></tr>
+<tr><td><code>script("FILE")</code></td><td>script</td><td>Send a local POSIX shell file from <code>scripts_dir</code> as one remote step. See <a href="profiles.html#scripts">local script files</a>.</td></tr>
 <tr><td><code>run("SNIPPET", {input = value})</code></td><td>script</td><td>Call one snippet with explicit inputs; every declared input must be passed.</td></tr>
 <tr><td><code>shellquote(value)</code></td><td>value expressions</td><td>Quote a string as one complete POSIX shell argument. Do not add surrounding quotes.</td></tr>
 <tr><td><code>read_file(path)</code></td><td>plugin settings and non-static definition attributes</td><td>Added in 2026.12.0-beta.7: read controller UTF-8 text (up to 64 KiB) with credential-file safety checks. Relative paths stay inside the setup root; absolute paths are allowed. Preserves trailing newlines. File values are registered for redaction. Unused, bypassed and disabled work does not read files. See <a href="variables.html#controller-files">controller files</a>.</td></tr>
-<tr><td><code>flag("NAME", STEP, ...)</code></td><td>setup, script</td><td>Run the steps only when <code>--NAME</code> is passed to <code>plonk run</code>; otherwise they are reported as skipped. Names are lowercase with <code>-</code>. Names of built-in options are reserved and rejected when the profile is loaded: <code>help</code>, <code>tty</code>, <code>dry-run</code>, <code>no-tui</code>, <code>profiles-dir</code>, <code>bypass</code>, <code>version</code>, <code>auto-approve</code>, <code>force</code> and <code>arg</code>.</td></tr>
+<tr><td><code>flag("NAME", STEP, ...)</code></td><td>setup, script</td><td>Run the steps only when <code>--NAME</code> is passed to <code>plonk run</code>; otherwise they are reported as skipped. Names are lowercase with <code>-</code>. Names of built-in options are reserved and rejected when the profile is loaded: <code>help</code>, <code>tty</code>, <code>dry-run</code>, <code>no-tui</code>, <code>profiles-dir</code>, <code>bypass</code>, <code>version</code>, <code>auto-approve</code>, <code>force</code>, <code>arg</code> and <code>plonk-file</code>.</td></tr>
 <tr><td><code>log("MESSAGE", "COLOR")</code></td><td>setup, script</td><td>Print a message locally. The optional color is one of <code>default</code>, <code>black</code>, <code>red</code>, <code>green</code>, <code>yellow</code>, <code>blue</code>, <code>magenta</code>, <code>cyan</code>, <code>white</code> or <code>gray</code>.</td></tr>
 <tr><td><code>wait("30s")</code></td><td>setup, script</td><td>Pause on the controller. See <a href="#waiting">waiting</a>.</td></tr>
-<tr><td><code>PROVIDER("LABEL", ...)</code></td><td>setup</td><td>Call named <a href="#plugins">plugin</a> definitions in order. Proxmox LXC is included since 2026.12.0-beta.2.</td></tr>
-<tr><td><code>mariadb_create_database({ name = "app" })</code></td><td>script</td><td>Beta.14+: create a missing database; optional creation-only charset/collation. See <a href="#mariadb">MariaDB</a>.</td></tr>
+<tr><td><code>PROVIDER("LABEL", ...)</code></td><td>setup</td><td>Call named <a href="plugins/index.html">plugin</a> definitions in order. See the <a href="plugins/index.html">plugin catalog</a>.</td></tr>
+<tr><td><code>mariadb_create_database({ name = "app" })</code></td><td>script</td><td>Beta.14+: create a missing database; optional creation-only charset/collation. See <a href="plugins/mariadb.html#simple">MariaDB</a>.</td></tr>
 <tr><td><code>mariadb_create_users()</code></td><td>script</td><td>Beta.14+: provision all declared MariaDB users, each followed by its additive grants.</td></tr>
 <tr><td><code>mariadb_create_user("name", "host")</code></td><td>script</td><td>Beta.14+: provision one declared account and its grants; host is optional for unique names.</td></tr>
 </tbody></table></div>
@@ -365,7 +260,7 @@ tasks {
   }
 }</code></pre>
 <h2 id="snippets">Snippets</h2>
-<p>Snippets are reusable script steps. Put them in <code>.hcl</code> files (or <code>.pnk</code> in beta.3 and newer) in a <code>snippets/</code> directory next to your profiles; filenames do not matter, snippet names must be unique. A snippet's <code>commands</code> list accepts the same items as <code>script</code>, including nested <code>run()</code> calls. Cycles are rejected, and nesting is limited to 64 levels.</p>
+<p>Snippets are reusable script steps. Put them in <code>.hcl</code> files (or <code>.pnk</code>) in <code>snippets_dir</code> (default <code>snippets/</code>); filenames do not matter, snippet names must be unique. A snippet's <code>commands</code> list accepts the same items as <code>script</code>, including nested <code>run()</code> calls. Cycles are rejected, and nesting is limited to 64 levels.</p>
 <pre><code class="language-hcl">snippet "inspect-machine" {
   commands = [
     "uname -a",
@@ -413,7 +308,7 @@ tasks {
   timeout       = "1m"
 }</code></pre>
 <p>Define <code>ssh_dir</code> in your private <code>.plonkr</code>, for example <code>"C:/Users/alice/.ssh"</code> or <code>"/home/alice/.ssh"</code>. Plonkr passes <code>-i PATH -o IdentitiesOnly=yes</code> to OpenSSH for connection probes and later tasks. OpenSSH may also consider configured identity files; unrelated agent identities are excluded. Omitting the field preserves existing behavior. Load passphrase-protected keys into <code>ssh-agent</code> first: probes cannot prompt. Authorize the matching public key on the target; for Proxmox, set <code>public_keys</code> at creation.</p>
-<p><code>source = "provider.definition"</code> resolves that named machine's SSH address through a provider during execution. The optional user overrides its discovered user. Discovery is read-only; creation/start belongs in earlier plugin tasks. The <a href="#proxmox">Proxmox provider</a> supports static and DHCP IPv4 discovery with <code>source = "proxmox.LABEL"</code> since 2026.12.0-beta.2.</p>
+<p><code>source = "provider.definition"</code> resolves that named machine's SSH address through a provider during execution. The optional user overrides its discovered user. Discovery is read-only; creation/start belongs in earlier plugin tasks. The <a href="plugins/proxmox.html">Proxmox provider</a> supports static and DHCP IPv4 discovery with <code>source = "proxmox.LABEL"</code> since 2026.12.0-beta.2.</p>
 <p>Timeout defaults to 3m, with the same 1s–1h limits as wait. Login is retried immediately and every 5s (or the timeout when shorter), completing as soon as it succeeds. Discovery and probes share the timeout. Probes are noninteractive, disable PTYs even with <code>--tty</code>, and use a ConnectTimeout of at most 10s. Connection, discovery and authentication failures retry. Terminal runs offer default-no approval for unknown or changed target keys; verify the displayed fingerprint through a trusted channel. Refusal stops the connection. Unattended host-key verification failures stop immediately under the configured OpenSSH policy.</p>
 <p>Only one connection block is allowed per expanded run, in the selected profile, in its own task without setup, script or lock. That profile's controller waits, logs and plugin calls may precede it; SSH work and locks may follow it. After connection, all automatic Configuration tasks run, then included profiles' tasks, then the selected profile's remaining tasks. Put machine creation and connection in the selected profile. Bypassing the connection with SSH work enabled is a preflight error. If HOST is also supplied, the explicit block selects the target; HOST is not used before it. Existing HOST-based profiles retain their behavior.</p>
 <p>Output and logs show changed failure reasons, the success summary and selected target; timeouts include the last reason. The TUI shows elapsed time. Ctrl+C cancels waits and probes. Dry runs plan connections without SSH or discovery; plugin previews retain read-only API access. Since 2026.12.0-beta.1, terminal runs offer explicit host-key approval with a fingerprint and retain the live UI for runtime connections, temporarily releasing it for approval prompts; see <a href="execution.html#logs">session output and host trust</a>.</p>
@@ -426,11 +321,12 @@ tasks {
   arguments = { environment = args.environment }
 }</code></pre>
 <h2 id="variables">Variables file</h2>
-<p><strong>Available in beta.6.</strong> Variables files keep credentials local and pass them only to steps that use them. See <a href="variables.html">the variables guide</a>.</p>
+<p>Variables files keep credentials local and pass them only to steps that use them. See <a href="variables.html">the variables guide</a>.</p>
 <p><strong>Added in 2026.12.0-beta.12:</strong> <code>plonk.NAME</code> and <code>plonk.GROUP.NAME</code> can supply any profile value expression, including accounts, repositories, task controls, locks, SSH settings, plugin action/identity fields, argument defaults/rules, includes, asset paths and function arguments. Values retain their scalar types and existing field validation; block labels and function names remain HCL syntax. This does not add user <code>uid</code> or <code>password</code> fields. Beta.11 still limits these references to plugin attributes, unit <code>vars</code> and <code>ssh_connect.identity_file</code>.</p>
 <p>Values outside the original locations resolve before graph discovery and argument/flag collection, including disabled or bypassed references. Missing discovery values prevent a fully checked plan; validation/previews report them as unresolved. <code>$PLONK_NAME</code> continues to supply per-step shell environments, selected by mentions in quotes and comments. Runtime-only references in bypassed tasks, disabled steps and unused definitions remain optional. Interpolated command text travels over SSH stdin; use <code>shellquote()</code> for a complete POSIX argument. Profiles using interpolation reject <code>--tty</code>. The target prefix <code>PLONK_</code> and flag name <code>plonk-file</code> are reserved. See <a href="variables.html">the variables guide</a> for exposure and transport limits.</p>
 <h2 id="layout">Directory layout</h2>
-<pre><code>profiles/
+<pre><code>my-setup/
+├── .plonkr
 ├── app-machine.hcl
 ├── base.hcl
 ├── proxmox/
@@ -438,13 +334,14 @@ tasks {
 │   └── machines.hcl
 ├── snippets/
 │   └── common.hcl
+├── scripts/
+│   └── configure.sh
 └── files/
-    └── example.service.tmpl</code></pre><p>See <a href="profiles.html">profiles and locations</a> for where this directory lives, and <a href="examples.html">examples</a> for a complete profile.</p></main>
+    └── example.service.tmpl</code></pre><p>See <a href="profiles.html">profiles and locations</a> for where this folder lives, and <a href="examples.html">your first profile</a> for a complete example.</p></main>
 <aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">Profile reference</a>
 <a href="#top-level">Top-level keys</a>
 <a href="#arguments">Arguments</a>
 <a href="#plugins">Plugins</a>
-<a href="#mariadb">MariaDB</a>
 <a href="#configuration">configuration</a>
 <a href="#repository">repository</a>
 <a href="#unit">unit</a>
@@ -457,9 +354,9 @@ tasks {
 <a href="#variables">Variables file</a>
 <a href="#layout">Directory layout</a></nav></aside>
 </div></div>
-<footer class="site-footer">
+<footer class="site-footer docs-footer">
   <div class="wrap">
-    <div class="foot-base" style="margin-top:0;border-top:0;padding-top:0">
+    <div class="foot-base">
       <span>plonkr · documentation</span>
       <span>Pre-release docs · plonkr.dev</span>
     </div>
