@@ -37,7 +37,13 @@ func definition(t *testing.T, name, source string) any {
 	if !ok {
 		t.Fatal("missing action")
 	}
-	d, err := plugintest.Decode(source, "fixture", a.Attributes, nil, &secret.Redactor{})
+	d, err := plugintest.Decode(
+		source,
+		"fixture",
+		a.Attributes,
+		nil,
+		&secret.Redactor{},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +56,13 @@ func definition(t *testing.T, name, source string) any {
 
 func TestTransportAndDryRun(t *testing.T) {
 	p := Plugin()
-	d, err := plugintest.Decode(`socket = "/run/mysqld/socket with spaces"`, "mariadb", p.Settings, nil, nil)
+	d, err := plugintest.Decode(
+		`socket = "/run/mysqld/socket with spaces"`,
+		"mariadb",
+		p.Settings,
+		nil,
+		nil,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +75,17 @@ func TestTransportAndDryRun(t *testing.T) {
 	remote := &target{}
 	var out bytes.Buffer
 	for _, dry := range []bool{true, false} {
-		err := s.Execute(t.Context(), "user", value, false, dry, &out, remote, nil, plugin.Approval{})
+		err := s.Execute(
+			t.Context(),
+			"user",
+			value,
+			false,
+			dry,
+			&out,
+			remote,
+			nil,
+			plugin.Approval{},
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +104,18 @@ func TestTransportAndDryRun(t *testing.T) {
 		t.Fatal("client configuration can reinterpret input")
 	}
 	remote.err = context.Canceled
-	if err := s.Execute(t.Context(), "user", value, false, false, &out, remote, nil, plugin.Approval{}); !errors.Is(err, context.Canceled) {
+	err = s.Execute(
+		t.Context(),
+		"user",
+		value,
+		false,
+		false,
+		&out,
+		remote,
+		nil,
+		plugin.Approval{},
+	)
+	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation lost: %v", err)
 	}
 }
@@ -120,11 +153,18 @@ func TestInvalidDefinitions(t *testing.T) {
 		{action: "grant", source: "database = \"app\"\nuser = \"app\"\nprivileges = [\"SUPER\"]"},
 		{action: "grant", source: "database = \"app\"\nuser = \"app\"\nprivileges = []"},
 		{action: "grant", source: "database = \"app\"\nuser = \"app\"\nprivileges = [\"ALL\", \"SELECT\"]"},
-		{action: "grant", source: "database = \"app\"\nuser = \"app\"\nprivileges = [\"SELECT\"]\nhost = \"x'; DROP USER root; --\""},
+		{action: "grant", source: "database = \"app\"\nuser = \"app\"\nprivileges = [\"SELECT\"]\n" +
+			"host = \"x'; DROP USER root; --\""},
 	} {
 		t.Run(tc.action+tc.source, func(t *testing.T) {
 			a, _ := Plugin().Action(tc.action)
-			d, err := plugintest.Decode(tc.source, "fixture", a.Attributes, nil, nil)
+			d, err := plugintest.Decode(
+				tc.source,
+				"fixture",
+				a.Attributes,
+				nil,
+				nil,
+			)
 			if err == nil {
 				_, err = a.Decode(d)
 			}
