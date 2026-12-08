@@ -1,0 +1,39 @@
+name = "MariaDB application database (simple syntax)"
+
+# Unreleased syntax. Install/configure/start MariaDB in earlier tasks if needed.
+plugin "mariadb" {
+  users = [
+    {
+      name     = "application"
+      password = plonk.database.password
+      host     = "localhost"
+      grants = [
+        { database = "application", privileges = ["ALL PRIVILEGES"] },
+        { database = "application_archive", privileges = ["SELECT", "INSERT"] }
+      ]
+    }
+  ]
+}
+
+tasks {
+  task "Connect MariaDB" {
+    order = 10
+    mariadb_connect {}
+  }
+
+  task "Create database" {
+    order = 20
+    script = [
+      mariadb_create_database({
+        name      = "application"
+        charset   = "utf8mb4"
+        collation = "utf8mb4_unicode_ci"
+      })
+    ]
+  }
+
+  task "Create users and grants" {
+    order  = 30
+    script = [mariadb_create_users()]
+  }
+}

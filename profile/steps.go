@@ -211,7 +211,7 @@ func (d *stepDecoder) decode(value cty.Value, flags []string) error {
 		}
 		return nil
 	case item.step.Op == OpPlugin:
-		if d.phase != PhaseSetup {
+		if d.phase != PhaseSetup && item.step.call == nil {
 			return fmt.Errorf("plugin calls belong in setup")
 		}
 		return d.append(item.step, flags)
