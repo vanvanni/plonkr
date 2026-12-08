@@ -1,10 +1,9 @@
 # MariaDB provisioning
 
-## Simple task syntax (unreleased)
+## Simple task syntax (beta.14+)
 
-The current source implements [`simple.pnk`](simple.pnk). This syntax is not in
-beta.13; build the current source to use it. The original [`main.pnk`](main.pnk)
-remains compatible with beta.13 and newer.
+[`simple.pnk`](simple.pnk) requires CLI **2026.12.0-beta.14+**. The original
+[`main.pnk`](main.pnk) remains compatible with beta.13 and newer.
 
 Declare users once in `plugin "mariadb"`, then provision them explicitly:
 

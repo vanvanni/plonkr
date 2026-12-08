@@ -1,6 +1,6 @@
 name = "MariaDB application database (simple syntax)"
 
-# Unreleased syntax. Install/configure/start MariaDB in earlier tasks if needed.
+# Requires beta.14+. Install/configure/start MariaDB in earlier tasks if needed.
 plugin "mariadb" {
   users = [
     {

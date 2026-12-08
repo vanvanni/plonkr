@@ -1,6 +1,6 @@
 # Opt-in Multipass acceptance suite
 
-The unreleased simple MariaDB syntax adds a separate real-server group for the
+The beta.14 simple MariaDB syntax adds a separate real-server group for the
 shipped `simple.pnk`, multiple users with distinct grants, optional socket checks,
 repeat provisioning, existing data/charset preservation, literal future database
 grants, selective password rotation, invalid-catalog refusal before earlier tasks,
@@ -8,7 +8,7 @@ flags, locks/force, connection failure and credential masking.
 Local verification on 2026-12-08 passed all 26 groups in 629 seconds, including
 native checks, Linux Go 1.26.0 vet/race tests and MariaDB 10.11.14 on Ubuntu 24.04.
 All 18 changed source/test/example hashes matched the VM; it was removed. The
-new syntax remains unreleased. Native Windows live SSH, other MariaDB versions
+new syntax requires beta.14+. Native Windows live SSH, other MariaDB versions
 and Linux arm64 runtime remain unverified.
 
 Beta.13 adds a real MariaDB scenario on the disposable Ubuntu target. It covers

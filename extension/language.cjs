@@ -39,7 +39,7 @@ const fieldHelp = {
     identity_file: 'CLI 2026.12.0-beta.11+: controller SSH private-key path, including plonk.* references. Relative to the setup root; ~/ uses your home directory. Passed to OpenSSH with IdentitiesOnly=yes for connection and later tasks. Load passphrase-protected keys into ssh-agent first.'
   },
   plugin: {
-    users: 'Unreleased MariaDB syntax: declare name, sensitive password, optional host (localhost) and database-scoped grants. Provision explicitly with mariadb_create_users() or mariadb_create_user("name", optional_host).',
+    users: 'CLI beta.14+ MariaDB syntax: declare name, sensitive password, optional host (localhost) and database-scoped grants. Provision explicitly with mariadb_create_users() or mariadb_create_user("name", optional_host).',
     insecure: 'CLI 2026.12.0-beta.10+: disable Proxmox HTTPS certificate and hostname verification without a prompt. Defaults to false; cannot be combined with tls_fingerprint.'
   },
   proxmox: {
@@ -73,9 +73,9 @@ const functions = {
   read_file: ['"${1:path}"', 'CLI 2026.12.0-beta.7+: read controller UTF-8 text in plugin settings/definitions. Relative paths use the setup root; absolute paths are allowed.'],
   proxmox: ['"${1:label}"', 'Reconcile a declared Proxmox LXC. Setup only.'],
   mariadb: ['"${1:label}"', 'Provision declared MariaDB databases, users or grants over target SSH. Setup only; CLI beta.13+.'],
-  mariadb_create_database: ['{ name = "${1:application}" }', 'Unreleased: create a missing MariaDB database, preserving existing data. Script only.'],
-  mariadb_create_users: ['', 'Unreleased: provision all users and additive grants declared in plugin "mariadb". Script only.'],
-  mariadb_create_user: ['"${1:name}"', 'Unreleased: provision one declared MariaDB account and its grants. Pass an optional second host for ambiguous names. Script only.']
+  mariadb_create_database: ['{ name = "${1:application}" }', 'CLI beta.14+: create a missing MariaDB database, preserving existing data. Script only.'],
+  mariadb_create_users: ['', 'CLI beta.14+: provision all users and additive grants declared in plugin "mariadb". Script only.'],
+  mariadb_create_user: ['"${1:name}"', 'CLI beta.14+: provision one declared MariaDB account and its grants. Pass an optional second host for ambiguous names. Script only.']
 };
 const labelled = new Set(['repository', 'unit', 'task', 'argument', 'include', 'snippet', 'plugin', 'proxmox', 'mariadb']);
 

@@ -63,7 +63,7 @@ Commands:
 Step functions, by task phase:
 
 - `setup`: `group("NAME")`, `user("NAME")`, `repo("LABEL")`, `unit("NAME")` and plugin calls such as `provider("label", ...)`.
-- `script` (and snippet `commands`): shell command strings, `script("file.sh")`, `run("snippet", ...)` and the unreleased [simple MariaDB calls](#mariadb).
+- `script` (and snippet `commands`): shell command strings, `script("file.sh")`, `run("snippet", ...)` and the [simple MariaDB calls](#mariadb) (beta.14+).
 - Both: `flag("NAME", STEP, ...)`, `log("MESSAGE", "COLOR")`, `wait()`. Use a dedicated task with `ssh_connect { ... }` to select an SSH target.
 
 `log()` prints a local message as its own step; the optional color is one of
@@ -376,7 +376,7 @@ decoding, target recording and approval recording helpers for future providers.
 
 ## MariaDB
 
-**Unreleased simple syntax:** declare `users = [{ name = "...", password =
+**Simple syntax (2026.12.0-beta.14+):** declare `users = [{ name = "...", password =
 plonk.database.password, host = "localhost", grants = [{ database = "app",
 privileges = ["SELECT"] }] }]` in `plugin "mariadb"`. Use
 `mariadb_create_database({ name = "app" })`, `mariadb_create_users()` or
@@ -391,8 +391,8 @@ password authentication and then add their database-scoped grants. Active
 settings validate the whole catalog before tasks execute; invalid or ambiguous
 accounts fail locally. Include settings merge by attribute: distinct `users`
 lists conflict. Removing a declaration never deletes accounts or revokes rights.
-See the [simple example and complete behavior](examples/mariadb/README.md#simple-task-syntax-unreleased).
-Beta.13 does not support this syntax; build the current source to use it.
+See the [simple example and complete behavior](examples/mariadb/README.md#simple-task-syntax-beta14).
+Beta.13 does not support this syntax; upgrade to beta.14 or newer.
 
 Added in **2026.12.0-beta.13**. Load `plugin "mariadb" {}` and declare
 `mariadb "LABEL"` blocks with `action = "database"`, `"user"` or `"grant"`.
