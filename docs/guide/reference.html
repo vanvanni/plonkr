@@ -211,6 +211,7 @@ mariadb "access" {
 }
 tasks {
   task "Database access" {
+    order = 10
     setup = [mariadb("account", "access")]
   }
 }</code></pre>
