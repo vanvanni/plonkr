@@ -303,7 +303,10 @@ class Suite:
               "Grant exceeded declared privileges")
         # Grant an already-existing account without supplying or rotating its password.
         grant_only = source.split('tasks {', 1)[0] + '''tasks {
- task "Existing account" { setup = [mariadb("future-access")] }
+ task "Existing account" {
+  order = 10
+  setup = [mariadb("future-access")]
+ }
 }
 '''
         path.write_text(grant_only)
