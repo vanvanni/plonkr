@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/vanvanni/plonkr/syntax"
 	"github.com/zclconf/go-cty/cty"
 )
 
@@ -83,12 +84,17 @@ func normalizeNewlines(source []byte) []byte {
 }
 
 func parseBody(source []byte, filename string) (*hclsyntax.Body, error) {
+	body, _, err := parseDefinitionBody(source, filename, nil)
+	return body, err
+}
+
+func parseDefinitionBody(source []byte, filename string, providers []string) (*hclsyntax.Body, map[int]hclsyntax.Expression, error) {
 	source = normalizeNewlines(source)
-	file, diagnostics := hclsyntax.ParseConfig(documentBody(source, filename), filename, hcl.InitialPos)
+	file, labels, diagnostics := syntax.ParseConfig(documentBody(source, filename), filename, providers)
 	if diagnostics.HasErrors() {
-		return nil, diagnostics
+		return nil, nil, diagnostics
 	}
-	return file.Body.(*hclsyntax.Body), nil
+	return file.Body.(*hclsyntax.Body), labels, nil
 }
 
 // Replace an anonymous envelope's braces with spaces to keep diagnostics at
@@ -123,6 +129,9 @@ func (l *profileLoader) compile(filename string, stack []string) (compiledProfil
 	doc := l.program.documents[filename]
 	syntax := doc.stripped()
 	ctx := l.program.variableContext(argumentContext(l.bindings[filename].AsValueMap()))
+	if _, diags := doc.locals.context(ctx, doc.locals.order); diags.HasErrors() {
+		return compiledProfile{}, diags
+	}
 	body := scopedBody{Body: syntax, context: ctx}
 	var err error
 	for _, block := range syntax.Blocks {

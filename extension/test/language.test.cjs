@@ -88,6 +88,13 @@ test('offers MariaDB connection and simple script calls with beta.14 compatibili
   assert.ok(suggestions('plugin "mariadb" {\n').some(x => x.name === 'users' && /sensitive password/.test(x.detail)));
 });
 
+test('offers profile-local vars blocks and references', () => {
+  assert.ok(suggestions('').some(x => x.name === 'vars' && x.kind === 'block'));
+  const hint = suggestions('tasks { task "Run" { setup = [').find(x => x.name === 'vars.');
+  assert.match(hint.detail, /profile-local computed/);
+  assert.ok(scan('vars {\n name = "${args.name}-db"\n}').symbols.some(x => x.type === 'vars'));
+});
+
 test('TextMate grammar tokenizes strings, comments, interpolation and heredocs', async () => {
   const tm = require('vscode-textmate');
   const onig = require('vscode-oniguruma');
@@ -104,6 +111,7 @@ test('TextMate grammar tokenizes strings, comments, interpolation and heredocs',
     ['# note', 'comment.line.number-sign'],
     ['database {', 'entity.name.type.group'],
     ['secret = plonk.database.password', 'variable.language'],
+    ['name = vars.name', 'variable.language'],
     ['name = "hello ${args.name}"', 'meta.interpolation'],
     ['script = [<<-EOF', 'string.unquoted.heredoc'],
     ['echo "hello"', 'string.unquoted.heredoc'],

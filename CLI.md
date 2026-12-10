@@ -151,7 +151,8 @@ real run, but makes no SSH connection.
 
 Argument references work in configuration values, repository fields, unit `vars`
 and task bodies (including locks). Unit `source`, include names, snippet names,
-flag names and block labels remain static. Use `shellquote(args.name)` for a
+flag names and block labels remain static, except for the unreleased plugin
+definition label templates described below. Use `shellquote(args.name)` for a
 complete POSIX shell argument, without adding quotes around its result. Direct
 `${args.name}` interpolation is raw text: validation alone does not provide shell
 quoting. Values may appear in rendered commands, previews, logs and target output;
@@ -179,6 +180,51 @@ Verified on Ubuntu 24.04 with Go 1.26.0 by the Multipass suite and Linux
 race tests, including real terminal retries/defaults/cancellation, TUI
 startup after questions and literal shell quoting. Native Windows console
 interaction and SSH transport remain unverified.
+
+## Computed local values
+
+**Unreleased source feature; unavailable in beta.14.** Each profile may declare
+one unlabelled `vars` block to compute reusable values from literals, its declared
+`args.*` inputs and other `vars.*` values:
+
+```hcl
+vars {
+  name     = "${args.name}-${args.env}-mariadb"
+  database = "${args.name}_${args.env}"
+}
+
+proxmox "${vars.name}" {
+  action   = "lxc_create"
+  hostname = vars.name
+  # Remaining required provider attributes go here.
+}
+
+# Inside a setup task:
+# setup = [proxmox(vars.name)]
+# Inside ssh_connect:
+# source = "proxmox.${vars.name}"
+```
+
+Use `vars.name` directly or `"${vars.name}"` inside an expression. Bare `$name`
+is shell syntax and is not accepted in HCL expressions. Local values retain
+their string, number or boolean type; they must not be null. Names use lowercase
+letters, digits and underscores, beginning with a letter. Forward references
+work; unknown names and dependency cycles fail during preparation. Every local
+is validated with the declaring profile's effective arguments before execution,
+including unused values. Limits: 1000 declarations per profile, 64 dependency
+levels and 64 KiB per computed string.
+
+Values belong to their declaring profile. Includes have independent local
+scopes; forward values through `include "NAME" { arguments = { ... } }`.
+Snippets receive them through `run("NAME", { ... })` argument maps and use
+`args.*` inside the snippet. Locals are available in profile value expressions
+and plugin definition labels. Existing field types, static-name requirements
+and path confinement still apply. Argument declarations cannot reference locals:
+inputs are resolved first. This initial implementation permits no function calls
+or `plonk.*` references inside `vars`; provider credentials continue to use the
+private `.plonkr` interface. Local values can appear in plans and commands and
+are not a secret store. Use `shellquote(vars.name)` for a POSIX shell argument.
+See the complete [database-server example](examples/database-server/README.md).
 
 ## Task locks
 
@@ -322,6 +368,22 @@ are hidden in plans, diffs, errors and journals. Uncalled definitions are checke
 structurally but not decoded. Beta.6 introduced variables in plugin settings
 and unit vars; beta.11 added `ssh_connect.identity_file`. Beta.12
 extends `plonk.NAME` references to all profile value expressions; see below.
+
+**Unreleased source feature:** plugin definition labels accept declared `args.*`
+inputs and [computed local values](#computed-local-values), for example
+`proxmox "${args.name}-${args.env}-mariadb" { ... }` or `proxmox "${vars.name}" { ... }`.
+Use the same expression in `proxmox("${args.name}-${args.env}-mariadb")` and
+`ssh_connect { source = "proxmox.${args.name}-${args.env}-mariadb" }`.
+Names resolve from the declaring file's effective arguments after include
+binding. Every resolved name must match `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`
+and be unique within its provider across the run, including unused definitions.
+Invalid names and collisions fail before provider configuration or execution.
+Labels permit no function calls or `plonk.*` references; other block labels stay
+literal. Parent arguments must be declared in the selected profile, not merely
+in an included base. Changing a Proxmox definition name changes its identity;
+it does not rename or adopt an existing VMID. See the complete
+[database-server example](examples/database-server/README.md). Beta.14 and older
+require literal definition labels.
 
 **Added in 2026.12.0-beta.7:** plugin settings and non-static definition attributes also
 accept `read_file(path)` to read a local controller file:

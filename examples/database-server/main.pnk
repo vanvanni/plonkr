@@ -1,0 +1,121 @@
+# Argument-based definition labels require the unreleased source implementation.
+name    = "OGP - Database Server"
+include = ["shared/base"]
+
+arguments {
+  argument "name" {
+    type    = string
+    default = "ogp"
+    validation { pattern = "^[a-z][a-z0-9]{0,19}$" }
+  }
+  argument "env" {
+    type    = string
+    default = "test"
+    validation { pattern = "^[a-z][a-z0-9]{0,19}$" }
+  }
+  argument "bind_address" {
+    type = string
+    validation {
+      pattern = "^(10|172|192)\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}$"
+      message = "Use the container's reachable IPv4 address, for example 10.20.0.61."
+    }
+  }
+}
+
+vars {
+  name     = "${args.name}-${args.env}-mariadb"
+  database = "${args.name}_${args.env}"
+}
+
+plugin "proxmox" {
+  endpoint     = plonk.proxmox.endpoint
+  token_id     = plonk.proxmox.id
+  token_secret = plonk.proxmox.secret
+  # For self-signed HTTPS, pin a verified certificate with tls_fingerprint.
+  # insecure = true explicitly disables certificate verification (beta.10+).
+}
+
+proxmox "${vars.name}" {
+  action        = "lxc_create"
+  node          = "pve"
+  vmid          = 6661
+  hostname      = vars.name
+  template      = "local:vztmpl/ubuntu-26.04-standard_26.04-1_amd64.tar.zst"
+  cores         = 2
+  memory        = 2048
+  nesting       = true
+  rootfs        = { storage = "local-lvm", size = 12 }
+  network       = { bridge = "br0", ip = "${args.bind_address}/24", gateway = "10.20.0.1" }
+  root_password = plonk.root_pass
+  public_keys   = [read_file("${plonk.ssh_dir}/key.d/pve_lxc.pub")]
+}
+
+plugin "mariadb" {
+  users = [
+    {
+      name     = "jdevries"
+      password = plonk.database.jdevries
+      host     = "%"
+      grants = [{ database = vars.database, privileges = ["ALL PRIVILEGES"] }]
+    },
+    {
+      name     = "mvanbuijtene"
+      password = plonk.database.mvanbuijtene
+      host     = "%"
+      grants = [{ database = vars.database, privileges = ["ALL PRIVILEGES"] }]
+    }
+  ]
+}
+
+configuration { timezone = "Europe/Amsterdam" }
+
+tasks {
+  task "Create container" {
+    order = 0
+    setup = [proxmox(vars.name)]
+  }
+  task "Connect to container" {
+    order = 1
+    ssh_connect {
+      source        = "proxmox.${vars.name}"
+      user          = "root"
+      identity_file = "${plonk.ssh_dir}/key.d/pve_lxc"
+      timeout       = "3m"
+    }
+  }
+  task "Install MariaDB" {
+    order  = 10
+    script = ["sudo env DEBIAN_FRONTEND=noninteractive apt-get install mariadb-server mariadb-client -y"]
+  }
+  task "Configure MariaDB" {
+    order  = 20
+    script = [run("cfg_mariadb", { bind_address = args.bind_address })]
+    lock {
+      exists = ["/etc/mysql/mariadb.conf.d/60-plonkr.cnf"]
+      eval = [
+        "sha256sum /etc/mysql/mariadb.conf.d/60-plonkr.cnf",
+        "printf '%s\\n' ${shellquote(args.bind_address)}"
+      ]
+    }
+  }
+  task "Restart MariaDB" {
+    order  = 30
+    script = ["sudo systemctl restart mariadb"]
+  }
+  task "Persist MariaDB" {
+    order  = 40
+    script = ["sudo systemctl enable --now mariadb && sudo systemctl status mariadb --no-pager"]
+  }
+  task "Connect MariaDB" {
+    order = 50
+    mariadb_connect {}
+  }
+  task "Create Databases" {
+    order  = 60
+    script = [mariadb_create_database({ name = vars.database })]
+  }
+  task "Create Users" {
+    order  = 70
+    script = [mariadb_create_users()]
+  }
+}
