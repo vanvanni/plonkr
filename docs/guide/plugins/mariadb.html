@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MariaDB plugin — Plonkr</title>
+<meta name="description" content="Provision MariaDB databases, users and grants on the target over SSH from a Plonkr profile.">
+<meta name="theme-color" content="#26262C">
+<link rel="canonical" href="https://plonkr.dev/guide/plugins/mariadb.html">
+<link rel="icon" href="../../assets/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../assets/site.webmanifest">
+<link rel="stylesheet" href="../../assets/site.css">
+<script src="../../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="logo" href="../../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
+    <nav class="nav" id="site-nav" aria-label="Main navigation">
+      <a href="../index.html">Docs</a>
+      <a href="../plugins/index.html" aria-current="page">Plugins</a>
+      <a href="../examples.html">Examples</a>
+      <a href="https://github.com/vanvanni/plonkr">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="../install.html">Install</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap"><div class="docs-layout">
+<aside class="sidebar" aria-label="Documentation"></aside>
+<main class="article" id="main"><p class="crumbs"><a href="../index.html">docs</a> / <a href="index.html">plugins</a> / <span>mariadb</span></p><h1 id="overview">MariaDB</h1>
+<p class="lead">Create databases, accounts and database permissions on the target, over SSH. Existing data is never touched.</p>
+<dl class="facts">
+<div><dt>Plugin</dt><dd><code>plugin "mariadb"</code></dd></div>
+<div><dt>Runs</dt><dd>On the target, over SSH</dd></div>
+<div><dt>Simple syntax</dt><dd><code>beta.14+</code></dd></div>
+<div><dt>Definitions</dt><dd><code>beta.13+</code></dd></div>
+</dl>
+<p>There are two ways to write it. The <a href="#simple">simple syntax</a> declares your users once and provisions them with task functions; use it on beta.14 and newer. The <a href="#definitions">definition syntax</a> from beta.13 still works and gives you one named block per object.</p>
+
+<h2 id="requirements">Before you start</h2>
+<ul>
+<li>MariaDB is installed and running on the target, with the <code>mariadb</code> client. Install and start it in earlier tasks if needed.</li>
+<li>The target's OS <code>root</code> account can log in to MariaDB as <code>root</code> through the local Unix socket.</li>
+<li>If you connect as another user, it has passwordless sudo.</li>
+<li>Every MariaDB step needs a target: a HOST on the command line or a completed <code>ssh_connect</code>.</li>
+</ul>
+<p>TCP connections and admin-password login are not supported.</p>
+
+<h2 id="simple">Simple syntax</h2>
+<p>Declare accounts in the plugin block, then call functions from a task's <code>script</code>:</p>
+<pre><code class="language-hcl">plugin "mariadb" {
+  users = [
+    {
+      name     = "application"
+      password = plonk.database.password
+      host     = "localhost"
+      grants = [
+        { database = "application", privileges = ["ALL PRIVILEGES"] },
+        { database = "archive", privileges = ["SELECT", "INSERT"] }
+      ]
+    }
+  ]
+}
+
+tasks {
+  task "Connect MariaDB" {
+    order = 10
+    mariadb_connect {}
+  }
+  task "Create database" {
+    order  = 20
+    script = [
+      mariadb_create_database({
+        name      = "application"
+        charset   = "utf8mb4"
+        collation = "utf8mb4_unicode_ci"
+      })
+    ]
+  }
+  task "Create users and grants" {
+    order  = 30
+    script = [mariadb_create_users()]
+  }
+}</code></pre>
+<p>Keep the password in your private <code>.plonkr</code>:</p>
+<pre><code class="language-hcl">database {
+  password = "replace-with-a-private-password"
+}</code></pre>
+<pre><code class="language-sh">plonk validate simple
+plonk run my-host simple --dry-run
+plonk run my-host simple</code></pre>
+
+<h3 id="functions">Task functions</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Function</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>mariadb_create_database({…})</code></td><td>Create the database if it is missing, for example <code>mariadb_create_database({ name = "app" })</code>. Optional <code>charset</code> and <code>collation</code> apply only when it is created.</td></tr>
+<tr><td><code>mariadb_create_users()</code></td><td>Provision every declared user in list order, each followed by its grants.</td></tr>
+<tr><td><code>mariadb_create_user(…)</code></td><td>Provision one declared user and its grants: <code>mariadb_create_user("app")</code>. Add a host, <code>mariadb_create_user("app", "%")</code>, when several accounts share the name.</td></tr>
+</tbody></table></div>
+<p>The functions go in a task's <code>script</code> or a snippet's <code>commands</code>. They mix freely with shell commands, <code>run()</code>, <code>flag()</code>, locks and bypasses, and run in list order.</p>
+
+<h3 id="users">User fields</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Field</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>required</td><td>Account name.</td></tr>
+<tr><td><code>password</code></td><td>required</td><td>Password; masked in plans, errors and logs. Use a <code>plonk.</code> reference.</td></tr>
+<tr><td><code>host</code></td><td><code>localhost</code></td><td>Where the account may log in from. Use <code>%</code> only if you mean any host.</td></tr>
+<tr><td><code>grants</code></td><td>none</td><td>List of <code>{ database, privileges, grant_option }</code>. Without grants, the user gets no rights.</td></tr>
+</tbody></table></div>
+<p>In a grant, <code>database</code> and a non-empty <code>privileges</code> list are required. <code>grant_option</code> defaults to false. The database may be created later.</p>
+
+<h3 id="connect">Connection check</h3>
+<p><code>mariadb_connect {}</code> is an optional task of its own. It runs <code>SELECT 1</code> as root through the socket to prove access before later tasks. It takes no attributes and cannot share its task with <code>setup</code>, <code>script</code>, <code>lock</code> or <code>ssh_connect</code>. It does not keep a session open; without it, each operation connects the same way.</p>
+
+<h3 id="simple-rules">Checks and limits</h3>
+<ul>
+<li>The whole user list is validated before any task runs. Unknown or ambiguous names, duplicate name/host pairs and invalid entries fail locally.</li>
+<li>Declaring users does nothing by itself; only the functions run SQL.</li>
+<li>A batch stops at the first failed user or grant. Earlier changes stay applied. At most 10,000 user and grant operations.</li>
+<li>Across includes, <code>users</code> is one setting: two different lists conflict rather than combine.</li>
+<li>Validation and dry runs never contact MariaDB, including the connection check.</li>
+</ul>
+
+<h2 id="definitions">Definition syntax</h2>
+<p>Declare one named block per object, then call them from <code>setup</code>:</p>
+<pre><code class="language-hcl">plugin "mariadb" {}
+
+mariadb "database" {
+  action   = "database"
+  database = "application"
+}
+mariadb "account" {
+  action   = "user"
+  user     = "application"
+  password = plonk.database.password
+}
+mariadb "access" {
+  action     = "grant"
+  database   = "application"
+  user       = "application"
+  privileges = ["SELECT", "INSERT"]
+}
+
+tasks {
+  task "Database access" {
+    order = 10
+    setup = [mariadb("database", "account", "access")]
+  }
+}</code></pre>
+<div class="table-wrap"><table>
+<thead><tr><th>Action</th><th>Required</th><th>Optional</th></tr></thead><tbody>
+<tr><td><code>database</code></td><td><code>database</code></td><td><code>charset</code>, <code>collation</code> (creation only)</td></tr>
+<tr><td><code>user</code></td><td><code>user</code>, <code>password</code></td><td><code>host</code> (<code>localhost</code>)</td></tr>
+<tr><td><code>grant</code></td><td><code>database</code>, <code>user</code>, <code>privileges</code></td><td><code>host</code> (<code>localhost</code>), <code>grant_option</code> (false)</td></tr>
+</tbody></table></div>
+<p>A grant needs an existing account: run the <code>user</code> action first if it must be created.</p>
+
+<h2 id="behavior">How changes are applied</h2>
+<ul>
+<li><strong>Databases</strong> are created when missing. An existing database keeps its tables, charset and collation.</li>
+<li><strong>Users</strong> are created when missing, or get their password set. This replaces any other login method for that exact name and host. To leave an existing account's credentials alone, don't provision it.</li>
+<li><strong>Grants</strong> only add rights. Removing one from the profile does not revoke it. Underscores in database names match literally, not as wildcards.</li>
+<li>Nothing is ever deleted or revoked. Global and table-level grants are not supported.</li>
+<li>System databases and built-in accounts are refused.</li>
+<li>SQL and passwords travel over SSH input, never as command arguments or temporary files. Client errors are replaced with a generic message because they could echo SQL. Server-side logging depends on your MariaDB configuration.</li>
+<li>The run stops at the first failure without rolling back earlier SQL.</li>
+</ul>
+
+<h2 id="settings">Plugin settings</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>socket</code></td><td>client default</td><td>Absolute path of the MariaDB socket on the target, such as <code>"/run/mysqld/mysqld.sock"</code>. Client option files are ignored.</td></tr>
+<tr><td><code>users</code></td><td>none</td><td>The user list for the <a href="#simple">simple syntax</a> (beta.14+).</td></tr>
+</tbody></table></div>
+
+<h2 id="privileges">Supported privileges</h2>
+<p><code>ALL</code> / <code>ALL PRIVILEGES</code>, <code>ALTER</code>, <code>ALTER ROUTINE</code>, <code>CREATE</code>, <code>CREATE ROUTINE</code>, <code>CREATE TEMPORARY TABLES</code>, <code>CREATE VIEW</code>, <code>DELETE</code>, <code>DELETE HISTORY</code>, <code>DROP</code>, <code>EVENT</code>, <code>EXECUTE</code>, <code>INDEX</code>, <code>INSERT</code>, <code>LOCK TABLES</code>, <code>REFERENCES</code>, <code>SELECT</code>, <code>SHOW VIEW</code>, <code>TRIGGER</code>, <code>UPDATE</code>. Availability depends on your MariaDB version.</p>
+
+<h2 id="limits">Name and password rules</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Input</th><th>Rule</th></tr></thead><tbody>
+<tr><td>Database name</td><td>Up to 64 ASCII letters, digits, <code>_</code>, <code>-</code> and <code>$</code>; no trailing <code>$</code>.</td></tr>
+<tr><td>Account name</td><td>Up to 80 ASCII letters, digits, <code>_</code>, <code>.</code> and <code>-</code>.</td></tr>
+<tr><td>Password</td><td>Non-empty UTF-8 without control characters, at most 4096 bytes.</td></tr>
+</tbody></table></div>
+<p>Both styles are in the repository's <a href="https://github.com/vanvanni/plonkr/tree/prerelease/examples/mariadb">MariaDB examples</a>: <code>simple.pnk</code> and <code>main.pnk</code>.</p>
+</main>
+<aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">MariaDB</a>
+<a href="#requirements">Before you start</a>
+<a href="#simple">Simple syntax</a>
+<a href="#functions">Task functions</a>
+<a href="#users">User fields</a>
+<a href="#connect">Connection check</a>
+<a href="#definitions">Definition syntax</a>
+<a href="#behavior">How changes are applied</a>
+<a href="#settings">Plugin settings</a>
+<a href="#privileges">Supported privileges</a>
+<a href="#limits">Name and password rules</a></nav></aside>
+</div></div>
+<footer class="site-footer docs-footer">
+  <div class="wrap">
+    <div class="foot-base">
+      <span>plonkr · documentation</span>
+      <span>Pre-release docs · plonkr.dev</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
