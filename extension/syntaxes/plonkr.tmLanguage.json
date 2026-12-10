@@ -28,7 +28,7 @@
       "name": "support.function.plonkr"
     },
     {
-      "match": "\\b(args|plonk)(\\.)",
+      "match": "\\b(args|vars|plonk)(\\.)",
       "captures": {
         "1": {
           "name": "variable.language.plonkr"
@@ -47,7 +47,7 @@
       "name": "entity.name.type.group.plonkr"
     },
     {
-      "match": "\\b(plonkr|configuration|repository|unit|tasks|task|lock|ssh_connect|arguments|argument|validation|include|snippet|plugin|proxmox|mariadb)\\b",
+      "match": "\\b(plonkr|configuration|repository|unit|tasks|task|lock|ssh_connect|arguments|argument|validation|vars|include|snippet|plugin|proxmox|mariadb)\\b",
       "name": "keyword.control.plonkr"
     },
     {

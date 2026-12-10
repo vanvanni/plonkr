@@ -38,7 +38,7 @@ func formatSource(_ js.Value, args []js.Value) any {
 		body[tokens[first].Range.Start.Byte] = ' '
 		body[tokens[last].Range.Start.Byte] = ' '
 	}
-	if _, diags := hclsyntax.ParseConfig(body, "document.pnk", hcl.InitialPos); diags.HasErrors() {
+	if _, _, diags := ParseConfig(body, "document.pnk", []string{"proxmox", "mariadb"}); diags.HasErrors() {
 		return map[string]any{"error": "Fix HCL syntax errors before formatting."}
 	}
 	return map[string]any{"text": string(hclwrite.Format(source))}

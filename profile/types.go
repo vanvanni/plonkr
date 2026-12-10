@@ -120,19 +120,20 @@ type Unit struct {
 
 // Plan is the validated, fully expanded execution plan for a profile.
 type Plan struct {
-	ProtectCommands bool // Interpolated controller values travel over SSH stdin.
-	Variables       map[string]secret.Value
-	VariableReports []string
-	Definitions     map[string]map[string]Definition
-	PluginSessions  map[string]*plugin.Session
-	Secrets         *secret.Redactor
-	Name            string
-	Timezone        string
-	Groups          map[string]Group
-	Users           map[string]User
-	Repositories    map[string]Repository
-	Units           map[string]Unit
-	Tasks           []Task
+	ProtectCommands  bool // Interpolated controller values travel over SSH stdin.
+	Variables        map[string]secret.Value
+	VariableReports  []string
+	definitionBlocks map[string]map[string]pluginBlock
+	Definitions      map[string]map[string]Definition
+	PluginSessions   map[string]*plugin.Session
+	Secrets          *secret.Redactor
+	Name             string
+	Timezone         string
+	Groups           map[string]Group
+	Users            map[string]User
+	Repositories     map[string]Repository
+	Units            map[string]Unit
+	Tasks            []Task
 }
 
 // FlagNames returns the sorted set of unique profile flags referenced by steps in the plan.

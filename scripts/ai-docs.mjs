@@ -9,6 +9,8 @@ export const recipeFiles = [
   'examples/snippets/arguments.hcl', 'examples/files/example.service.tmpl',
   'examples/proxmox/README.md', 'examples/proxmox/web.hcl',
   'examples/mariadb/README.md', 'examples/mariadb/main.pnk', 'examples/mariadb/simple.pnk',
+  'examples/database-server/README.md', 'examples/database-server/main.pnk',
+  'examples/database-server/shared/base.pnk', 'examples/database-server/snippets/mariadb.pnk',
   'examples/ai/shell/main.pnk', 'examples/ai/shell/scripts/configure.sh',
   'examples/ai/ansible/before.yml', 'examples/ai/ansible/main.pnk',
   'examples/ai/ansible/snippets/nginx.pnk',
