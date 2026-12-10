@@ -24,10 +24,12 @@ type Definition struct {
 	Range     hcl.Range
 }
 type pluginBlock struct {
-	block  *hclsyntax.Block
-	file   string
-	action plugin.ActionInfo
-	absent bool
+	block    *hclsyntax.Block
+	file     string
+	provider string
+	label    hclsyntax.Expression
+	action   plugin.ActionInfo
+	absent   bool
 }
 
 func (p *Program) phase(phase Phase) *hcl.EvalContext {
@@ -59,7 +61,8 @@ func (p *Program) phase(phase Phase) *hcl.EvalContext {
 
 func (p *Program) checkPlugins() error {
 	loaded := map[string]bool{}
-	p.definitions = map[string]map[string]pluginBlock{}
+	p.definitions = []pluginBlock{}
+	staticNames := map[string]map[string]pluginBlock{}
 	for _, file := range slices.Sorted(maps.Keys(p.documents)) {
 		doc := p.documents[file]
 		for _, b := range doc.pluginBlocks {
@@ -76,11 +79,28 @@ func (p *Program) checkPlugins() error {
 				return fmt.Errorf("%s: unknown plugin %q (compiled in: %v)", b.DefRange(), name, p.plugins.Names())
 			}
 			attrs := spec.Settings
-			entry := pluginBlock{block: b, file: file}
+			entry := pluginBlock{block: b, file: file, provider: name}
 			if settings {
 				loaded[name] = true
 			} else {
-				if !plugin.Label.MatchString(b.Labels[0]) {
+				entry.label = doc.definitionLabels[b.LabelRanges[0].Start.Byte]
+				label := b.Labels[0]
+				if entry.label != nil {
+					if err := checkDefinitionLabel(entry.label, doc.arguments); err != nil {
+						return err
+					}
+					v, diags := entry.label.Value(unknownArguments(doc.arguments))
+					if diags.HasErrors() {
+						return fmt.Errorf("%s: invalid definition name template", entry.label.Range())
+					}
+					label = ""
+					if v.IsKnown() && !v.IsNull() && v.Type() == cty.String {
+						label = v.AsString()
+						if !plugin.Label.MatchString(label) {
+							return fmt.Errorf("%s: invalid definition name", entry.label.Range())
+						}
+					}
+				} else if !plugin.Label.MatchString(label) {
 					return fmt.Errorf("%s: invalid definition name", b.DefRange())
 				}
 				action, err := staticPluginString(b, "action", "")
@@ -101,13 +121,16 @@ func (p *Program) checkPlugins() error {
 					return fmt.Errorf("%s: ensure must be present or absent on an object", b.DefRange())
 				}
 				entry.absent = ensure == "absent"
-				if p.definitions[name] == nil {
-					p.definitions[name] = map[string]pluginBlock{}
+				if staticNames[name] == nil {
+					staticNames[name] = map[string]pluginBlock{}
 				}
-				if previous, exists := p.definitions[name][b.Labels[0]]; exists {
-					return fmt.Errorf("%s: duplicate %s definition %q (first at %s)", b.DefRange(), name, b.Labels[0], previous.block.DefRange())
+				if label != "" {
+					if previous, exists := staticNames[name][label]; exists {
+						return fmt.Errorf("%s: duplicate %s definition %q (first at %s)", b.DefRange(), name, label, previous.block.DefRange())
+					}
+					staticNames[name][label] = entry
 				}
-				p.definitions[name][b.Labels[0]] = entry
+				p.definitions = append(p.definitions, entry)
 			}
 			schema := hcl.BodySchema{}
 			for _, a := range attrs {
@@ -158,9 +181,9 @@ func (p *Program) checkPlugins() error {
 			}
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(p.definitions)) {
+	for _, entry := range p.definitions {
+		name := entry.provider
 		if !loaded[name] {
-			entry := p.definitions[name][slices.Sorted(maps.Keys(p.definitions[name]))[0]]
 			return fmt.Errorf("%s: %s definitions need plugin %q loaded with plugin %q { … }", entry.block.DefRange(), name, name, name)
 		}
 	}
@@ -230,8 +253,10 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) (result
 				spec, _ := p.plugins.Get(name)
 				attrs = spec.Settings
 			} else {
-				entry := p.definitions[name][b.Labels[0]]
-				attrs = entry.action.Attributes
+				action, _ := staticPluginString(b, "action", "")
+				spec, _ := p.plugins.Get(name)
+				info, _ := spec.Action(action)
+				attrs = info.Attributes
 			}
 			for n, a := range b.Body.Attributes {
 				v, diags := a.Expr.Value(p.pluginContext(argumentContext(bindings[file].AsValueMap()), nil))
@@ -329,7 +354,7 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) (result
 			}
 			if step.Op == OpSSHConnect {
 				step.Plugin, step.Resource, _ = strings.Cut(step.Connection.Source, ".")
-				entry, ok := p.definitions[step.Plugin][step.Resource]
+				entry, ok := plan.definitionBlocks[step.Plugin][step.Resource]
 				if !ok || !entry.action.SSH {
 					return fmt.Errorf("SSH source %q must name a definition that supports SSH discovery", step.Connection.Source)
 				}
@@ -337,9 +362,9 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) (result
 					return fmt.Errorf("SSH source %q is marked absent", step.Connection.Source)
 				}
 			}
-			entry, ok := p.definitions[step.Plugin][step.Resource]
+			entry, ok := plan.definitionBlocks[step.Plugin][step.Resource]
 			if !ok {
-				return fmt.Errorf("unknown %s definition %q (valid: %v)", step.Plugin, step.Resource, slices.Sorted(maps.Keys(p.definitions[step.Plugin])))
+				return fmt.Errorf("unknown %s definition %q (valid: %v)", step.Plugin, step.Resource, slices.Sorted(maps.Keys(plan.definitionBlocks[step.Plugin])))
 			}
 			if plan.PluginSessions[step.Plugin] == nil {
 				return fmt.Errorf("add plugin %q { … } to load this plugin", step.Plugin)

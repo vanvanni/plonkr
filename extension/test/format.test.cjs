@@ -40,3 +40,23 @@ test('rejects invalid HCL and large documents without returning partial output',
   await assert.rejects(format('#' + 'x'.repeat(1024 * 1024)), /1 MiB/);
   assert.equal(await format('name="still works"\n'), 'name = "still works"\n');
 });
+
+test('formats definition label templates with the shared CLI dialect parser', async () => {
+  const source = 'proxmox "${args.name}-${args.env}-mariadb" {\naction="lxc_create"\nhostname="${args.name}-db"\n}\n';
+  for (const input of [source, '{\n' + source + '}\n', source.replace('proxmox', 'mariadb')]) {
+    const result = await format(input);
+    assert.ok(result.includes('"${args.name}-${args.env}-mariadb"'));
+    assert.ok(result.includes('hostname = "${args.name}-db"'));
+    assert.equal(await format(result), result);
+  }
+  await assert.rejects(format('tasks { task "${args.name}" {} }'), /syntax errors/);
+});
+
+test('formats computed vars and their references without changing expressions', async () => {
+  const source = 'vars {\nname="${args.name}-${args.env}-mariadb"\n}\nproxmox "${vars.name}" {\naction="lxc_create"\n}\ntasks {\ntask "Create" {\nsetup=[proxmox(vars.name)]\n}\n}\n';
+  const result = await format(source);
+  assert.ok(result.includes('name = "${args.name}-${args.env}-mariadb"'));
+  assert.ok(result.includes('proxmox "${vars.name}"'));
+  assert.ok(result.includes('proxmox(vars.name)'));
+  assert.equal(await format(result), result);
+});

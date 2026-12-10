@@ -2,7 +2,7 @@
 
 // Editor hints for the current CLI grammar; the Go parser remains authoritative.
 const blocks = {
-  root: ['plonkr', 'configuration', 'repository', 'unit', 'arguments', 'include', 'tasks', 'snippet', 'plugin', 'proxmox', 'mariadb'],
+  root: ['plonkr', 'configuration', 'repository', 'unit', 'arguments', 'vars', 'include', 'tasks', 'snippet', 'plugin', 'proxmox', 'mariadb'],
   tasks: ['task'], task: ['lock', 'ssh_connect', 'mariadb_connect'],
   arguments: ['argument'], argument: ['validation']
 };
@@ -143,8 +143,10 @@ function suggestions(text) {
     for (const [name, [args, detail]] of Object.entries(functions)) {
       result.push({name, kind: 'function', insert: name + '(' + args + ')', detail});
     }
-    for (const name of ['true', 'false', 'string', 'integer', 'bool', 'args.', 'plonk.']) {
-      result.push({name, kind: 'value', insert: name, detail: name.startsWith('plonk') ? 'Secret variable (use $PLONK_NAME in commands).' : 'Plonkr value'});
+    for (const name of ['true', 'false', 'string', 'integer', 'bool', 'args.', 'vars.', 'plonk.']) {
+      const detail = name === 'vars.' ? 'CLI beta.15+: profile-local computed scalar, declared in vars { ... }.'
+        : name.startsWith('plonk') ? 'Secret variable (use $PLONK_NAME in commands).' : 'Plonkr value';
+      result.push({name, kind: 'value', insert: name, detail});
     }
   }
   return result;

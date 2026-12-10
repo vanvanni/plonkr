@@ -1,0 +1,7 @@
+# Included SSH work runs after the selected profile's connection task.
+tasks {
+  task "Refresh package index" {
+    order  = 0
+    script = ["sudo apt-get update"]
+  }
+}

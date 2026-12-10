@@ -1,5 +1,23 @@
 # Opt-in Multipass acceptance suite
 
+Unreleased computed local values were verified on 2026-12-10: all 26 groups
+passed in 593 seconds, including Linux vet/race, real SSH and MariaDB. The
+Proxmox fixture now computes `vars.name` from an argument and reuses it in
+the definition label, setup call and SSH source, preserving identity and
+refusing adoption when the name changes for an existing VMID. All 17 changed
+Go/Python/PNK source hashes matched the VM snapshot; the VM was removed.
+The combined database-server recipe uses `vars.name` and `vars.database` and
+remains checked offline against synthetic values, not live Proxmox/Ubuntu 26.04.
+
+Unreleased argument-based plugin label support was verified on 2026-12-10:
+all 26 groups passed in 607 seconds, including Linux vet/race, real SSH and
+MariaDB scenarios. The Proxmox fixture now resolves a definition, setup call and
+SSH source from the same argument, verifies unchanged managed identity and
+authenticated SSH, then refuses adoption when the label changes for the same
+VMID. All 14 changed Go/Python/PNK source hashes matched the VM snapshot; the
+disposable VM was removed. The combined database-server recipe is checked
+offline; this does not verify its exact Ubuntu 26.04 template on live Proxmox.
+
 The beta.14 simple MariaDB syntax adds a separate real-server group for the
 shipped `simple.pnk`, multiple users with distinct grants, optional socket checks,
 repeat provisioning, existing data/charset preservation, literal future database
