@@ -256,6 +256,21 @@ class Suite:
             check("PROXMOX_SSH_READY" in output and api.discovery_calls == discovery_before,
                   "Static connection used DHCP discovery or failed SSH")
             check(api.mutations[-1][0] == "PUT", "Network change was not updated in place")
+            # Resolve a definition label, setup call and SSH source from the
+            # same inputs, preserving the existing container's managed identity.
+            dynamic = ('arguments {\n argument "machine" { type = string }\n}\n'
+                       + 'vars { name = "${args.machine}" }\n'
+                       + static.replace('proxmox "web"', 'proxmox "${vars.name}"')
+                       .replace('proxmox("web")', 'proxmox(vars.name)')
+                       .replace('source  = "proxmox.web"', 'source  = "proxmox.${vars.name}"'))
+            dynamic_path = self.write("proxmox-dynamic-label", dynamic)
+            mutations_before = len(api.mutations)
+            output = self.cli("run", dynamic_path, *flags, "--arg", "machine=web").stdout
+            check("PROXMOX_SSH_READY" in output and len(api.mutations) == mutations_before,
+                  "Dynamic label did not preserve identity or discover the real SSH target")
+            refused = self.cli("run", dynamic_path, *flags, "--arg", "machine=other", expected=1).stdout
+            check("refusing to adopt" in refused and len(api.mutations) == mutations_before,
+                  "Changed dynamic label adopted an existing VMID")
             journal = max(self.logs.glob("*.log"), key=lambda path: path.stat().st_mtime_ns).read_text()
             check("fixture-token-secret" not in journal + output + preview, "API token leaked")
 

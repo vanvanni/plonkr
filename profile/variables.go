@@ -286,7 +286,7 @@ func (p *Program) variableNeeds(plan *Plan, flags, bypass map[string]bool) ([]st
 			}
 			if pn != "" {
 				plugins[pn] = true
-				if entry, ok := p.definitions[pn][rn]; ok {
+				if entry, ok := plan.definitionBlocks[pn][rn]; ok {
 					for _, a := range entry.block.Body.Attributes {
 						add(plonkNames(a.Expr), "plugin "+pn+"."+rn)
 					}

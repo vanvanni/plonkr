@@ -41,6 +41,8 @@
 </dl>
 <p>Load <code>plugin "proxmox"</code>, define <code>proxmox "web"</code> with <code>action = "lxc_create"</code>, and call <code>proxmox("web")</code> in setup. This remains a managed-object action: reruns reconcile matching containers; unrelated objects are refused. Only LXC is supported in this first provider.</p>
 <div class="notice"><p><strong>Verified on:</strong> creation, static/DHCP discovery, repeat runs, updates and SSH have been exercised on Proxmox VE 9.2.21 with Ubuntu 26.04 from a Windows controller. Other versions remain unverified.</p></div>
+<h2 id="computed-names">Computed names (beta.15+)</h2>
+<p>Declare a reusable name with <code>vars { name = "${args.name}-${args.env}-mariadb" }</code>, then use <code>proxmox "${vars.name}" { ... }</code>, <code>setup = [proxmox(vars.name)]</code> and <code>source = "proxmox.${vars.name}"</code> in their respective blocks. See <a href="../reference.html#local-values">computed local values</a> for scope and limits and the <a href="https://github.com/vanvanni/plonkr/tree/prerelease/examples/database-server">complete database-server recipe</a> for all required fields. Names must remain unique per provider across includes. Changing the resolved name changes managed identity; it cannot adopt or rename an existing VMID. The combined Ubuntu 26.04 recipe remains unverified on live Proxmox.</p>
 <h2 id="quick-start">Quick start</h2>
 <pre><code class="language-hcl">plugin "proxmox" {
   endpoint     = "https://pve.lan:8006"
