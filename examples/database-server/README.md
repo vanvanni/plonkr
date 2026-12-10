@@ -1,7 +1,7 @@
 # Create and configure a MariaDB container
 
 This example adapts the OGP database-server flow. Computed `vars` values and
-argument-based plugin labels require the **unreleased source implementation**;
+argument-based plugin labels require **CLI 2026.12.0-beta.15 or newer**;
 beta.14 requires a literal definition label instead. MariaDB calls themselves
 are supported in beta.14.
 

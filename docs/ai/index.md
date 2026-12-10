@@ -74,3 +74,8 @@ The context is generated from an explicit public-file list in
 list and the validation cases when adding a recipe. Change the reviewed pack
 version when updating the CLI version, and review behavior changes before doing so.
 Do not edit generated context in `dist/`.
+
+Computed vars values, argument-based plugin definition labels and the complete
+database-server recipe require CLI beta.15 or newer. Use vars.name or
+"${vars.name}" references; beta.14 does not accept a vars block. The combined
+recipe is validated offline with synthetic controller values and a public key.

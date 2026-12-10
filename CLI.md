@@ -151,7 +151,7 @@ real run, but makes no SSH connection.
 
 Argument references work in configuration values, repository fields, unit `vars`
 and task bodies (including locks). Unit `source`, include names, snippet names,
-flag names and block labels remain static, except for the unreleased plugin
+flag names and block labels remain static, except for the beta.15 plugin
 definition label templates described below. Use `shellquote(args.name)` for a
 complete POSIX shell argument, without adding quotes around its result. Direct
 `${args.name}` interpolation is raw text: validation alone does not provide shell
@@ -183,7 +183,7 @@ interaction and SSH transport remain unverified.
 
 ## Computed local values
 
-**Unreleased source feature; unavailable in beta.14.** Each profile may declare
+**Available in 2026.12.0-beta.15+.** Each profile may declare
 one unlabelled `vars` block to compute reusable values from literals, its declared
 `args.*` inputs and other `vars.*` values:
 
@@ -369,7 +369,7 @@ structurally but not decoded. Beta.6 introduced variables in plugin settings
 and unit vars; beta.11 added `ssh_connect.identity_file`. Beta.12
 extends `plonk.NAME` references to all profile value expressions; see below.
 
-**Unreleased source feature:** plugin definition labels accept declared `args.*`
+**Available in 2026.12.0-beta.15+:** plugin definition labels accept declared `args.*`
 inputs and [computed local values](#computed-local-values), for example
 `proxmox "${args.name}-${args.env}-mariadb" { ... }` or `proxmox "${vars.name}" { ... }`.
 Use the same expression in `proxmox("${args.name}-${args.env}-mariadb")` and

@@ -1,4 +1,4 @@
-# Argument-based definition labels require the unreleased source implementation.
+# Computed local values and definition labels require CLI 2026.12.0-beta.15+.
 name    = "OGP - Database Server"
 include = ["shared/base"]
 

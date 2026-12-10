@@ -1,6 +1,6 @@
 # Plonkr for Visual Studio Code
 
-Development preview, version 0.1.9. Open-source under GPL-3.0-only, matching
+Development preview, version 0.1.10. Open-source under GPL-3.0-only, matching
 Plonkr. It is not published to the Marketplace. Source builds use the shared
 CLI dialect parser in `../syntax/config.go`.
 
@@ -9,10 +9,9 @@ for database, user and grant definitions (CLI 2026.12.0-beta.13+).
 Version 0.1.9 adds hints for the simple MariaDB user catalog, script functions
 and standalone `mariadb_connect` task (CLI 2026.12.0-beta.14+).
 
-The unreleased formatter also accepts plugin definition label templates such as
-`proxmox "${args.name}-${args.env}-mariadb"`. These require the unreleased CLI
-source implementation; installing editor support does not update the CLI.
-The unreleased editor also highlights and suggests `vars { ... }` and `vars.`
+Version 0.1.10 adds formatter support for plugin definition label templates such as
+`proxmox "${args.name}-${args.env}-mariadb"`. These require CLI 2026.12.0-beta.15+; installing editor support does not update the CLI.
+Version 0.1.10 also highlights and suggests `vars { ... }` and `vars.`
 for profile-local computed values, including `proxmox "${vars.name}"` labels.
 
 Version 0.1.7 adds completion and hover help for `ssh_connect.identity_file` (CLI 2026.12.0-beta.11+).
@@ -36,7 +35,7 @@ Go 1.27.4 and may download that toolchain), then run from this folder:
 npm ci
 npm test
 npm run package
-code --install-extension plonkr-0.1.9.vsix
+code --install-extension plonkr-0.1.10.vsix
 ```
 
 Or choose **Extensions: Install from VSIX…** in VS Code and select that file.
