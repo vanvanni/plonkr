@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Profiles and locations — Plonkr</title>
-<meta name="description" content="Where Plonkr profiles live on Linux and Windows, and how names, paths and subfolders resolve.">
-<meta name="theme-color" content="#0D0E12">
+<meta name="description" content="Where Plonkr profiles live, how profile names resolve, subfolders, includes and asset directories.">
+<meta name="theme-color" content="#26262C">
 <link rel="canonical" href="https://plonkr.dev/guide/profiles.html">
 <link rel="icon" href="../assets/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
@@ -21,72 +21,97 @@
     <a class="logo" href="../index.html" aria-label="Plonkr home"><svg class="lockup" width="105" height="32" viewBox="0 0 105 32" role="img" aria-label="Plonkr"><circle class="peg" cx="8" cy="8" r="6"/><circle class="peg" cx="8" cy="24" r="6"/><circle class="peg" cx="24" cy="24" r="6"/><circle class="socket" cx="24" cy="8" r="4.5" fill="none" stroke-width="3"/><circle class="demo" cx="24" cy="8" r="6"/><path class="wm" d="M38 11H41V26H38ZM38 16.5A5.5 5.5 0 1 1 49 16.5A5.5 5.5 0 1 1 38 16.5ZM41 16.5A2.5 2.5 0 1 0 46 16.5A2.5 2.5 0 1 0 41 16.5ZM52 7H55V22H52ZM71 11H74V22H71ZM71 16A5 5 0 0 1 81 16V22H78V16A2 2 0 0 0 74 16ZM85 7H88V14L91 11H95.24L90.26 15.98L95.5 22H91.3L88 18.2V22H85ZM97 11H100V22H97ZM97 16A5 5 0 0 1 102 11H105V14H102A2 2 0 0 0 100 16Z"/><path class="wm-o" d="M58 17A5 5 0 1 1 68 17A5 5 0 1 1 58 17Z"/></svg></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav"><i aria-hidden="true"></i>Menu</button>
     <nav class="nav" id="site-nav" aria-label="Main navigation">
-      <a href="../index.html#compare">The problem</a>
-      <a href="../index.html#how">How it goes</a>
-      <a href="../index.html#status">Status</a>
       <a href="index.html" aria-current="page">Docs</a>
+      <a href="plugins/index.html">Plugins</a>
+      <a href="examples.html">Examples</a>
+      <a href="https://github.com/vanvanni/plonkr">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="install.html">Install</a>
     </nav>
   </div>
 </header>
 <div class="wrap"><div class="docs-layout">
-<aside class="sidebar" aria-label="Documentation"><h4>Documentation</h4><nav><a href="index.html">Guide</a>
-<a href="profiles.html" aria-current="page">Profiles and locations</a>
-<a href="configuration.html">Configuration and tasks</a>
-<a href="reference.html">Profile reference</a>
-<a href="repositories.html">Repository SSH keys</a>
-<a href="execution.html">Execution and results</a>
-<a href="examples.html">Examples</a>
-<a href="ai.html">AI assistants</a></nav></aside>
-<main class="article" id="main"><p class="kicker">docs / beta — no stable release yet</p><h1 id="overview">Profiles and locations</h1>
-<p class="lead">Keep setup instructions on the machine where you run <code>plonk</code>.</p><p>A <strong>profile</strong> describes setup for a target. A <strong>snippet</strong> is reusable work included by a profile. A <strong>template</strong> supplies the content of a managed file such as a service unit. Profiles may live in subfolders; snippets and templates live in their own directories beneath the profiles root.</p>
+<aside class="sidebar" aria-label="Documentation"></aside>
+<main class="article" id="main"><p class="crumbs"><a href="index.html">docs</a> / <span>write profiles</span></p><h1 id="overview">Profiles and locations</h1>
+<p class="lead">A setup is a folder on your computer. Profiles live in it, along with the snippets, scripts and templates they use.</p>
+
 <h2 id="init">Start a setup</h2>
-<p>Available in beta.7: <code>plonk init</code> creates an editable setup in the current directory; <code>plonk init my-setup</code> creates it in another directory. It never replaces existing files. A conflict fails before starter files are written, including when <code>.gitignore</code> already exists. A later write failure may leave a partial setup.</p>
-<pre><code class="language-text">my-setup/
-├── .plonkr
-├── .plonkr.example
+<p><code>plonk init</code> creates a starter setup in the current folder; <code>plonk init my-setup</code> creates it in another folder. It never overwrites anything: if a file it would write already exists (including <code>.gitignore</code>), it stops before writing.</p>
+<pre><code>my-setup/
+├── .plonkr               private values, Git-ignored, mode 0600 on Unix
+├── .plonkr.example       placeholders you can commit
 ├── .gitignore
 ├── README.md
-├── main.hcl
-├── shared/base.hcl
-├── snippets/inspect.hcl
-├── scripts/inspect.sh
+├── main.hcl              a runnable profile
+├── shared/base.hcl       an included profile
+├── snippets/inspect.hcl  a reusable snippet
+├── scripts/inspect.sh    a local shell script
 └── files/units/example.service</code></pre>
-<p>Profiles live at the setup root. <code>shared/</code> is a suggested home for reusable profiles; includes can reference other locations under the root. Keep, rename or delete examples. The starter only inspects the target; the unit template is inactive. The generated <code>.plonkr</code> contains comments, is Git-ignored and has mode <code>0600</code> on Unix. Keep real credentials there and commit only placeholders in <code>.plonkr.example</code>.</p>
+<p>The starter only inspects the target (<code>uname</code> and <code>id</code>). The unit template is not installed until a profile declares it. Keep, rename or delete any of it.</p>
 <pre><code class="language-sh">cd my-setup
 plonk validate main
 plonk run my-host main --dry-run
 plonk run my-host main</code></pre>
-<h2 id="layout">Customise asset directories</h2>
-<p>The selected root profile may contain one <code>plonkr</code> block. Its optional attributes default to:</p>
+
+<h2 id="selection">Which folder is used</h2>
+<p>Plonkr looks for profiles in one folder, the <strong>profiles root</strong>. It picks the first of:</p>
+<ol>
+<li><code>--profiles-dir DIR</code> on the command line.</li>
+<li>The <code>PLONK_PROFILES_DIR</code> environment variable (an absolute path).</li>
+<li>The current working folder.</li>
+</ol>
+<p>There is no search in parent folders, and running a profile never creates a setup for you. This works the same on Linux and Windows: change into your setup folder, then run <code>plonk run my-host web</code> to load <code>web.hcl</code>.</p>
+
+<h2 id="names">Profile names and file paths</h2>
+<p>You can point <code>plonk</code> at a profile by <strong>name</strong> or by <strong>path</strong>.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>You type</th><th>Treated as</th><th>Loads</th></tr></thead><tbody>
+<tr><td><code>web</code></td><td>name</td><td><code>web.hcl</code> in the profiles root, or <code>web.pnk</code> if there is no <code>.hcl</code></td></tr>
+<tr><td><code>proxmox/lab</code></td><td>name</td><td><code>proxmox/lab.hcl</code> in the profiles root</td></tr>
+<tr><td><code>web.hcl</code>, <code>./lab</code>, <code>../x.hcl</code>, <code>/abs/web.hcl</code></td><td>path</td><td>exactly that file</td></tr>
+</tbody></table></div>
+<p>Anything absolute, containing a backslash, ending in <code>.hcl</code>, or starting with <code>./</code> or <code>../</code> is a path. A path does not fall back to the profiles root.</p>
+<p>Name rules: each slash-separated segment starts with a letter, digit or underscore and continues with letters, digits, underscores or hyphens (ASCII). At most eight segments and 255 bytes. The first segment cannot be <code>snippets</code> or <code>files</code>.</p>
+<p>A profile loaded by path uses its own folder as the profiles root unless you also pass <code>--profiles-dir</code>. For profiles in subfolders, prefer names.</p>
+
+<h2 id="includes">Includes</h2>
+<p><code>include = ["shared/base"]</code> loads another profile into this one. Include names always resolve from the profiles root, whatever subfolder the including file is in. A profile reached by several includes runs once. See <a href="reference.html#include">includes</a> for ordering and argument forwarding.</p>
+
+<h2 id="layout">Asset folders</h2>
+<p>Snippets, scripts and templates live in their own folders under the profiles root. The selected profile can rename them with a <code>plonkr</code> block; these are the defaults:</p>
 <pre><code class="language-hcl">plonkr {
   snippets_dir = "snippets"
   scripts_dir  = "scripts"
   files_dir    = "files"
 }</code></pre>
-<p>Use slash-separated paths relative to the setup root, such as <code>assets/scripts</code>; <code>.</code> is allowed. Beta.12 and newer also accept <code>.plonkr</code> values, such as <code>scripts_dir = plonk.scripts_dir</code>. Absolute paths, traversal and Syncthing metadata paths are refused. Reads remain confined to the setup. The settings apply across includes; included profiles cannot set them. They do not change profile lookup or variables-file discovery.</p>
-<p>In a task's <code>script</code> list or a snippet's <code>commands</code>, <code>script("inspect.sh")</code> loads a controller-side file beneath <code>scripts_dir</code> as one remote POSIX shell step. Beta.12 and newer also accept <code>script(plonk.inspect_script)</code>. Files are checked before connecting and must be non-empty UTF-8, at most 1 MiB, without NUL bytes. CRLF is normalised to LF. The shebang does not select an interpreter; adjacent local files are not uploaded and execute permission is unnecessary. Shell text is not an HCL template. <code>$PLONK_NAME</code> uses the existing <a href="variables.html">variables transport</a>. Flags and bypasses work as for inline commands.</p>
-<h2 id="windows">Windows profile location</h2>
-<p>The default is your <strong>current working directory</strong>. Change into your setup directory before running <code>plonk run HOST web</code> to load <code>web.hcl</code>. Each working directory can have its own profiles and assets. Use <code>plonk init</code> for a starter, or create files yourself; running a profile never creates a setup implicitly.</p>
-<h2 id="linux">Linux profile location</h2>
-<p>In beta.6, the default is your <strong>current working directory</strong>, with the same behavior as Windows. There is no search in parent directories. A snippets directory is optional when your profiles do not call snippets.</p>
-<h2 id="selection">Selecting a profiles directory</h2>
-<p>Pass <code>--profiles-dir</code> to select a profiles root, or set <code>PLONK_PROFILES_DIR</code> to an absolute path. The flag takes precedence over the environment variable, which takes precedence over the current working directory.</p>
-<p>Names such as <code>web</code> and <code>proxmox/lab</code> resolve from the selected profiles directory, with <code>.hcl</code> implied. Each slash-separated segment starts with a letter, digit or underscore and continues with letters, digits, underscores or hyphens (ASCII). Names allow at most 255 bytes and eight segments. The first segment cannot be <code>snippets</code> or <code>files</code>; empty, hidden and traversal segments and backslashes are invalid.</p>
-<p>An absolute reference, one containing a backslash, ending in <code>.hcl</code>, or starting with <code>./</code> or <code>../</code> is a file path. Paths load exactly that file: <code>web.hcl</code> no longer falls back to the profiles directory. Use <code>web</code> for a name, <code>proxmox/lab</code> for a nested name, and <code>./proxmox/lab</code> for an extensionless relative path.</p>
-<p>Includes always resolve from the profiles root, regardless of the including file's subfolder. Snippets stay flat in <code>snippets/</code> and templates live in <code>files/</code> under that root. A profile selected by path uses its own directory as the dependency base unless <code>--profiles-dir</code> is supplied. Prefer names for profiles in subfolders, or pass the profiles root explicitly alongside a path. Dependencies load before execution; unrelated profiles are not executed.</p>
-<h2 id="paths">Local paths and target paths</h2>
-<p>A repository key source is a path on the controller. The repository checkout path and the installed key path are on the target. A Windows controller may therefore reference a Windows key file while preparing a Linux target.</p><p>Private key material belongs in the source key file, not inside a profile. Native Windows source-path handling must be verified before the Windows workflow is documented as supported.</p></main>
+<ul>
+<li>Use slash-separated paths relative to the setup root, such as <code>assets/scripts</code>. <code>.</code> is allowed. Values from <code>.plonkr</code> work too: <code>scripts_dir = plonk.scripts_dir</code>.</li>
+<li>Absolute paths, <code>..</code> and Syncthing metadata paths are refused. Everything stays inside the setup.</li>
+<li>Only the selected profile may set this block. It applies to all its includes, and does not change where profiles or <code>.plonkr</code> are found.</li>
+</ul>
+
+<h2 id="scripts">Local script files</h2>
+<p><code>script("inspect.sh")</code> in a task's <code>script</code> list (or a snippet's <code>commands</code>) sends a file from <code>scripts_dir</code> as one remote step.</p>
+<ul>
+<li>The file is read before connecting. It must be non-empty UTF-8, at most 1 MiB, without NUL bytes. CRLF becomes LF.</li>
+<li>It always runs as a POSIX shell script: the shebang is ignored, execute permission is not needed, and files next to it are not uploaded.</li>
+<li>It is not an HCL template. Use <code>$PLONK_NAME</code> to read <a href="variables.html">variables</a>. Flags and bypasses work as for inline commands.</li>
+</ul>
+
+<h2 id="paths">Your computer versus the target</h2>
+<p>Some paths are on the controller (your computer) and some are on the target. A repository <code>key</code>, a unit template and a <code>read_file()</code> path are local. A checkout <code>path</code> and an installed key are on the target. A Windows controller can therefore reference <code>C:/Users/you/.ssh/key</code> while preparing a Linux machine.</p>
+</main>
 <aside class="toc" aria-label="On this page"><h4>On this page</h4><nav><a href="#overview">Profiles and locations</a>
 <a href="#init">Start a setup</a>
-<a href="#layout">Customise asset directories</a>
-<a href="#windows">Windows profile location</a>
-<a href="#linux">Linux profile location</a>
-<a href="#selection">Selecting a profiles directory</a>
-<a href="#paths">Local paths and target paths</a></nav></aside>
+<a href="#selection">Which folder is used</a>
+<a href="#names">Names and file paths</a>
+<a href="#includes">Includes</a>
+<a href="#layout">Asset folders</a>
+<a href="#scripts">Local script files</a>
+<a href="#paths">Your computer versus the target</a></nav></aside>
 </div></div>
-<footer class="site-footer">
+<footer class="site-footer docs-footer">
   <div class="wrap">
-    <div class="foot-base" style="margin-top:0;border-top:0;padding-top:0">
+    <div class="foot-base">
       <span>plonkr · documentation</span>
       <span>Pre-release docs · plonkr.dev</span>
     </div>
