@@ -1,0 +1,8 @@
+snippet "cfg_mariadb" {
+  arguments {
+    argument "bind_address" { type = string }
+  }
+  commands = [
+    "printf '[mysqld]\\nbind-address = %s\\n' ${shellquote(args.bind_address)} | sudo tee /etc/mysql/mariadb.conf.d/60-plonkr.cnf >/dev/null"
+  ]
+}

@@ -46,22 +46,22 @@
 
 <h2 id="check">Check the install</h2>
 <pre><code class="language-sh">plonk version</code></pre>
-<p>It should print <code>plonk 2026.12.0-beta.14</code> or newer.</p>
+<p>It should print <code>plonk 2026.12.0-beta.15</code> or newer.</p>
 
 <h2 id="options">Version, folder and uninstall</h2>
 <div class="table-wrap"><table>
 <thead><tr><th>Goal</th><th>Linux</th><th>Windows (PowerShell)</th></tr></thead><tbody>
-<tr><td>Pick a version</td><td><code>sh -s -- --version 2026.12.0-beta.14</code></td><td><code>$env:PLONK_VERSION = '2026.12.0-beta.14'</code></td></tr>
+<tr><td>Pick a version</td><td><code>sh -s -- --version 2026.12.0-beta.15</code></td><td><code>$env:PLONK_VERSION = '2026.12.0-beta.15'</code></td></tr>
 <tr><td>Pick a folder</td><td><code>sh -s -- --dir ~/bin</code></td><td><code>$env:PLONK_INSTALL_DIR = 'D:\Tools\plonk'</code></td></tr>
 <tr><td>Uninstall</td><td><code>sh -s -- --uninstall</code></td><td><code>$env:PLONK_UNINSTALL = '1'</code></td></tr>
 </tbody></table></div>
 <pre><code class="language-sh"># Linux
-curl -fsSL https://plonkr.dev/install.sh | sh -s -- --version 2026.12.0-beta.14
+curl -fsSL https://plonkr.dev/install.sh | sh -s -- --version 2026.12.0-beta.15
 curl -fsSL https://plonkr.dev/install.sh | sh -s -- --dir ~/bin
 curl -fsSL https://plonkr.dev/install.sh | sh -s -- --uninstall
 
 # Windows (PowerShell)
-$env:PLONK_VERSION = '2026.12.0-beta.14'; irm https://plonkr.dev/install.ps1 | iex
+$env:PLONK_VERSION = '2026.12.0-beta.15'; irm https://plonkr.dev/install.ps1 | iex
 $env:PLONK_INSTALL_DIR = 'D:\Tools\plonk'; irm https://plonkr.dev/install.ps1 | iex
 $env:PLONK_UNINSTALL = '1'; irm https://plonkr.dev/install.ps1 | iex</code></pre>
 

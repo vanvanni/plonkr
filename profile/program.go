@@ -27,7 +27,7 @@ type Program struct {
 	selectedBypass   map[string]bool
 	variables        map[string]cty.Value
 	plugins          plugin.Set
-	definitions      map[string]map[string]pluginBlock
+	definitions      []pluginBlock
 	base             string
 	entry            string
 	entryName        string
@@ -39,10 +39,12 @@ type Program struct {
 }
 
 type profileDocument struct {
-	pluginBlocks []*hclsyntax.Block
-	body         *hclsyntax.Body
-	arguments    []Argument
-	includes     []profileInclude
+	locals           *localVariables
+	definitionLabels map[int]hclsyntax.Expression
+	pluginBlocks     []*hclsyntax.Block
+	body             *hclsyntax.Body
+	arguments        []Argument
+	includes         []profileInclude
 }
 
 type profileInclude struct {
@@ -175,9 +177,22 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 	if len(p.documents) >= maxSteps {
 		return fmt.Errorf("profile graph exceeds %d files", maxSteps)
 	}
-	body, err := parseBody(source, filename)
+	body, labels, err := parseDefinitionBody(source, filename, p.plugins.Names())
 	if err != nil {
 		return err
+	}
+	locals, err := readLocals(body)
+	if err != nil {
+		return err
+	}
+	if err := locals.scopeBody(body, false); err != nil {
+		return err
+	}
+	for offset, expr := range labels {
+		labels[offset], err = locals.scope(expr)
+		if err != nil {
+			return err
+		}
 	}
 	p.documents[filename] = &profileDocument{body: body}
 	if err := p.checkVariableLocations(body, ""); err != nil {
@@ -191,7 +206,13 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 	if err != nil {
 		return err
 	}
-	doc := &profileDocument{body: body, arguments: arguments, includes: []profileInclude{}}
+	if _, diags := locals.context(unknownArguments(arguments), locals.order); diags.HasErrors() {
+		return diags
+	}
+	doc := &profileDocument{
+		body: body, arguments: arguments, includes: []profileInclude{},
+		definitionLabels: labels, locals: locals,
+	}
 	for _, b := range body.Blocks {
 		_, known := p.plugins.Get(b.Type)
 		if b.Type == "plugin" || known {
@@ -522,7 +543,7 @@ func (d *profileDocument) stripped() *hclsyntax.Body {
 	body.Attributes = maps.Clone(d.body.Attributes)
 	body.Blocks = hclsyntax.Blocks{}
 	for _, block := range d.body.Blocks {
-		if block.Type != "arguments" && block.Type != "include" && block.Type != "plonkr" &&
+		if block.Type != "arguments" && block.Type != "include" && block.Type != "plonkr" && block.Type != "vars" &&
 			!slices.Contains(d.pluginBlocks, block) {
 			body.Blocks = append(body.Blocks, block)
 		}
@@ -567,6 +588,10 @@ func (p *Program) bind(supplied map[string]cty.Value, plugins bool) (_ *Plan, re
 		return nil, err
 	}
 	plan.ProtectCommands = len(p.preparationNames) > 0
+	plan.definitionBlocks, err = p.bindDefinitionNames(l.bindings)
+	if err != nil {
+		return nil, err
+	}
 	if !plugins {
 		return plan, nil
 	}
