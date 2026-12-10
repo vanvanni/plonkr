@@ -29,13 +29,14 @@
 
 Plonkr automates the setup work that comes after creating a machine. Describe users, groups, repositories and ordered tasks in a profile, then run it against a host you can already reach over SSH. The command is **plonk**.
 
-**Beta — no stable release yet.** The current candidate is **2026.12.0-beta.14**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
+**Beta — no stable release yet.** The current candidate is **2026.12.0-beta.15**. Install it with the scripts below or build from source. Interfaces and behavior may change before stable.
 
 ## What you can do
 
 - Create users and groups automatically, or defer creation to an explicit task.
 - Since beta.13: provision MariaDB databases, password-authenticated users and database grants, including future databases. See the [MariaDB example](examples/mariadb/README.md).
 - Since beta.14: declare MariaDB users once and provision them with simple script calls, plus an optional socket connection check. See the [simple syntax](examples/mariadb/README.md#simple-task-syntax-beta14).
+- Since beta.15: compute reusable profile-local values in `vars { ... }` and use them in plugin labels, calls and SSH sources. See the complete [MariaDB container recipe](examples/database-server/README.md).
 - Combine managed setup operations with ordered shell scripts and reusable snippets.
 - Collect and validate profile arguments before connecting, then forward them explicitly to snippets.
 - Group local `.plonkr` values and reference scalars as `plonk.proxmox.secret`, including same-file aliases and forward references (beta.4+).

@@ -19,6 +19,9 @@ func seedProfiles(f *testing.F) {
 		"{}",
 		"tasks {}",
 		"# comment only\n",
+		"vars { name = \"machine\" }\n" + taskSource("Local", "order = 0\nscript = [\"echo ${vars.name}\"]"),
+		"vars {\n name = vars.forward\n forward = \"machine\"\n}\n" + oneTask("Forward"),
+		"vars {\n name = vars.forward\n forward = vars.name\n}\n" + oneTask("Cycle"),
 		oneTask("A"),
 		taskSource("Connect", "order = 0\nssh_connect {\n host = \"web\"\n user = \"ubuntu\"\n timeout = \"1s\"\n}"),
 		"configuration { users = [{name = \"app\"}] }\n" +
