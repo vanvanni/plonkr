@@ -144,7 +144,7 @@ function suggestions(text) {
       result.push({name, kind: 'function', insert: name + '(' + args + ')', detail});
     }
     for (const name of ['true', 'false', 'string', 'integer', 'bool', 'args.', 'vars.', 'plonk.']) {
-      const detail = name === 'vars.' ? 'Unreleased: profile-local computed scalar, declared in vars { ... }.'
+      const detail = name === 'vars.' ? 'CLI beta.15+: profile-local computed scalar, declared in vars { ... }.'
         : name.startsWith('plonk') ? 'Secret variable (use $PLONK_NAME in commands).' : 'Plonkr value';
       result.push({name, kind: 'value', insert: name, detail});
     }
