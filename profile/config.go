@@ -178,7 +178,7 @@ func evaluateLiterals(attributes hcl.Attributes, names ...string) (fieldValues, 
 		if attribute := attributes[name]; attribute != nil {
 			value, diagnostics := attribute.Expr.Value(nil)
 			if diagnostics.HasErrors() {
-				return fieldValues{}, diagnostics
+				return fieldValues{}, detailedDiagnostics{diagnostics}
 			}
 			values[name] = value
 		}

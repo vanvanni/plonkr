@@ -529,6 +529,18 @@ func TestValidation(t *testing.T) {
 }
 
 func TestClientBoundaries(t *testing.T) {
+	t.Run("API denial", func(t *testing.T) {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "private API response body", http.StatusForbidden)
+		}))
+		defer s.Close()
+		c := &client{endpoint: s.URL, http: s.Client(), token: secret.New("token")}
+		err := c.request(t.Context(), "GET", "/nodes", nil, nil)
+		if err == nil || !strings.Contains(err.Error(), "GET /nodes: HTTP 403 Forbidden") ||
+			!strings.Contains(err.Error(), "API token has permission") || strings.Contains(err.Error(), "private API response body") {
+			t.Fatalf("API denial diagnostic = %v", err)
+		}
+	})
 	for _, response := range []string{`{}`, `{"data":`, strings.Repeat("x", (2<<20)+1)} {
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, response) }))
 		c := &client{endpoint: s.URL, http: s.Client(), token: secret.New("token")}

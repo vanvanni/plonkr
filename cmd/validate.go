@@ -25,7 +25,12 @@ func newValidateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "validate PROFILE",
 		Short: "Validate a profile and print its expanded plan",
-		Args:  cobra.ExactArgs(1),
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return errors.New("validate expects one profile. Use plonk validate PROFILE.")
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) (result error) {
 			flagChanged := cmd.Flags().Changed("profiles-dir")
 			if flagChanged && strings.TrimSpace(profilesDir) == "" {
@@ -41,7 +46,7 @@ func newValidateCmd() *cobra.Command {
 				cmd.OutOrStdout(),
 			)
 			if err != nil {
-				return err
+				return fmt.Errorf("validate profile: %w", err)
 			}
 			if program == nil {
 				return nil
@@ -69,12 +74,15 @@ func newValidateCmd() *cobra.Command {
 			}
 			plan, err := bindRunVariables(cmd.Context(), program, values, plonkFiles, nil, nil, true, cmd.OutOrStdout())
 			if err != nil {
-				return err
+				return fmt.Errorf("validate plan: %w", err)
 			}
 			if plan == nil {
 				return nil
 			}
 			defer plan.ClosePlugins()
+			if err := plan.ValidateConnection(nil, nil); err != nil {
+				return fmt.Errorf("validate plan: %s", plan.Secrets.Text(err.Error()))
+			}
 			return writePlanSummary(cmd.OutOrStdout(), plan)
 		},
 	}

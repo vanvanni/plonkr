@@ -1,6 +1,7 @@
 package plonkfile
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,14 +18,29 @@ import (
 func ReadTextFile(base, path string) (string, error) {
 	data, err := readCredential(base, path)
 	if err != nil {
-		return "", fmt.Errorf("read_file() target is missing or unsafe (requires a regular UTF-8 file of at most 64 KiB)")
+		return "", credentialReadReason(err)
 	}
 	defer clear(data)
 	text := string(data)
 	if !norm.NFC.IsNormalString(text) {
-		return "", fmt.Errorf("read_file() text must be NFC-normalized")
+		return "", fmt.Errorf("text must be NFC-normalized")
 	}
 	return text, nil
+}
+
+// The caller supplies file context. Credential paths can themselves be private.
+func credentialReadReason(err error) error {
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("file does not exist")
+	}
+	if errors.Is(err, os.ErrPermission) {
+		return fmt.Errorf("permission denied")
+	}
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) {
+		return pathErr.Err
+	}
+	return err
 }
 
 func protectedPath(path string) bool {
@@ -74,7 +90,7 @@ func readDescriptor(f *os.File, credential bool, limit int64) ([]byte, []string,
 		return nil, nil, err
 	}
 	if info.Size() > limit {
-		return nil, nil, fmt.Errorf("file exceeds size limit")
+		return nil, nil, fmt.Errorf("file exceeds the %d KiB limit", limit>>10)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
@@ -83,7 +99,7 @@ func readDescriptor(f *os.File, credential bool, limit int64) ([]byte, []string,
 	}
 	if int64(len(data)) > limit {
 		clear(data)
-		return nil, nil, fmt.Errorf("file exceeds size limit")
+		return nil, nil, fmt.Errorf("file exceeds the %d KiB limit", limit>>10)
 	}
 	return data, reports, nil
 }
@@ -103,7 +119,7 @@ func readCredential(base, path string) ([]byte, error) {
 	defer root.Close()
 	f, err := root.OpenFile(path, readFlags(), 0)
 	if err != nil {
-		return nil, fmt.Errorf("cannot open credential within variables directory")
+		return nil, err
 	}
 	defer f.Close()
 	data, _, err := readDescriptor(f, true, maxValueSize)

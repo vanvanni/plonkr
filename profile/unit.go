@@ -82,11 +82,11 @@ func (l *profileLoader) loadUnit(block *hcl.Block, units map[string]Unit) error 
 		normalizeNewlines(data), filepath.Join(l.base, l.layout().files, local), hcl.InitialPos,
 	)
 	if diagnostics.HasErrors() {
-		return diagnostics
+		return detailedDiagnostics{diagnostics}
 	}
 	value, diagnostics := expression.Value(&hcl.EvalContext{Variables: variables})
 	if diagnostics.HasErrors() {
-		return diagnostics
+		return detailedDiagnostics{diagnostics}
 	}
 	if !isType(value, cty.String) {
 		return fmt.Errorf("unit template must render to a string")

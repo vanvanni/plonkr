@@ -1,6 +1,9 @@
 package profile
 
 import (
+	"fmt"
+	"path/filepath"
+
 	"github.com/hashicorp/hcl/v2"
 	"github.com/vanvanni/plonkr/plonkfile"
 	"github.com/vanvanni/plonkr/secret"
@@ -20,9 +23,14 @@ func (p *Program) pluginContext(ctx *hcl.EvalContext, redactor *secret.Redactor)
 				if redactor == nil {
 					return cty.UnknownVal(cty.String), nil
 				}
-				text, err := plonkfile.ReadTextFile(p.base, args[0].AsString())
+				path := args[0].AsString()
+				text, err := plonkfile.ReadTextFile(p.base, path)
 				if err != nil {
-					return cty.NilVal, err
+					target := fmt.Sprintf("read_file(%q)", redactor.Text(path))
+					if !filepath.IsAbs(path) {
+						target += fmt.Sprintf(" relative to setup root %q", redactor.Text(p.base))
+					}
+					return cty.NilVal, fmt.Errorf("%s: %s", target, redactor.Text(err.Error()))
 				}
 				redactor.AddForms(secret.New(text))
 				return cty.StringVal(text), nil

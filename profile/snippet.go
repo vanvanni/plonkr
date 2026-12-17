@@ -59,7 +59,7 @@ func (l *profileLoader) loadSnippets() error {
 			Blocks: []hcl.BlockHeaderSchema{{Type: "snippet", LabelNames: []string{"name"}}},
 		})
 		if diagnostics.HasErrors() {
-			return diagnostics
+			return detailedDiagnostics{diagnostics}
 		}
 		for _, block := range content.Blocks {
 			name := block.Labels[0]
@@ -78,7 +78,7 @@ func (l *profileLoader) loadSnippets() error {
 				Blocks:     []hcl.BlockHeaderSchema{{Type: "arguments"}},
 			})
 			if diagnostics.HasErrors() {
-				return diagnostics
+				return detailedDiagnostics{diagnostics}
 			}
 			attributes := fields.Attributes
 			commands := attributes["commands"]
@@ -127,7 +127,7 @@ func (l *profileLoader) expandSnippet(name string, stack []string, supplied map[
 	expr := scopedExpression{Expression: definition.expression, context: ctx}
 	value, diagnostics := expr.Value(l.program.phase(PhaseScript))
 	if diagnostics.HasErrors() {
-		return compiledSnippet{}, diagnostics
+		return compiledSnippet{}, detailedDiagnostics{diagnostics}
 	}
 	steps, depth, err := l.decodeScriptSteps(value, append(stack, name), maxSteps)
 	if err != nil {

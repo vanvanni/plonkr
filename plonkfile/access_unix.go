@@ -25,7 +25,7 @@ func checkAccess(f *os.File, info os.FileInfo, credential bool) ([]string, error
 		mask = 0022
 	}
 	if info.Mode().Perm()&mask != 0 {
-		return nil, fmt.Errorf("unsafe file permissions; use chmod 600 %q", f.Name())
+		return nil, fmt.Errorf("unsafe file permissions; set the file mode to 0600")
 	}
 	return nil, nil
 }

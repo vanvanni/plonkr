@@ -103,8 +103,11 @@ func decodeContainer(d *plugin.Decoder) (container, error) {
 			return c, errors.New("root_password must be at least five characters and contain no NUL or line breaks")
 		}
 	}
-	if !nodePattern.MatchString(c.Node) || c.VMID < 100 || c.VMID > 999999999 {
-		return c, errors.New("node must be a Proxmox node name and vmid an integer between 100 and 999999999")
+	if !nodePattern.MatchString(c.Node) {
+		return c, errors.New("node must be a valid Proxmox node name")
+	}
+	if c.VMID < 100 || c.VMID > 999999999 {
+		return c, errors.New("vmid must be between 100 and 999999999")
 	}
 	if len(c.Hostname) < 1 || len(c.Hostname) > 253 {
 		return c, errors.New("hostname must be a valid DNS hostname")
@@ -117,11 +120,17 @@ func decodeContainer(d *plugin.Decoder) (container, error) {
 	if !templatePattern.MatchString(c.Template) {
 		return c, errors.New("template must be a storage:vztmpl/FILENAME volume ID")
 	}
-	if !storagePattern.MatchString(c.Storage) || c.Size < 1 || c.Size > 1048576 {
-		return c, errors.New("rootfs requires a storage ID and size in GiB between 1 and 1048576")
+	if !storagePattern.MatchString(c.Storage) {
+		return c, errors.New("rootfs.storage must be a valid Proxmox storage ID")
 	}
-	if c.Cores < 1 || c.Cores > 8192 || c.Memory < 16 || c.Memory > 1073741824 {
-		return c, errors.New("cores must be between 1 and 8192; memory must be MiB between 16 and 1073741824")
+	if c.Size < 1 || c.Size > 1048576 {
+		return c, errors.New("rootfs.size must be between 1 and 1048576 GiB")
+	}
+	if c.Cores < 1 || c.Cores > 8192 {
+		return c, errors.New("cores must be between 1 and 8192")
+	}
+	if c.Memory < 16 || c.Memory > 1073741824 {
+		return c, errors.New("memory must be between 16 and 1073741824 MiB")
 	}
 	if !bridgePattern.MatchString(c.Bridge) {
 		return c, errors.New("network.bridge must be a valid Linux interface name")
@@ -149,10 +158,10 @@ func decodeContainer(d *plugin.Decoder) (container, error) {
 		}
 	}
 	keys := []string{}
-	for _, key := range c.PublicKeys {
+	for i, key := range c.PublicKeys {
 		pub, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(key))
 		if err != nil || len(options) != 0 || len(strings.TrimSpace(string(rest))) != 0 {
-			return c, errors.New("public_keys must contain complete OpenSSH public keys without options")
+			return c, fmt.Errorf("public_keys[%d] must be one complete OpenSSH public key without authorized_keys options", i)
 		}
 		keys = append(keys, strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))))
 	}

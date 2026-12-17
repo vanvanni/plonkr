@@ -2,14 +2,18 @@ package plugin
 
 import (
 	"fmt"
+	"maps"
+	"math/big"
+	"slices"
+
 	"github.com/vanvanni/plonkr/secret"
 	"github.com/zclconf/go-cty/cty"
-	"math/big"
 )
 
 // Decoder reads validated attributes without implicit conversions or secret disclosure.
 type Decoder struct {
 	label    string
+	path     string
 	values   map[string]cty.Value
 	schema   map[string]Attribute
 	redactor *secret.Redactor
@@ -34,13 +38,13 @@ func (d *Decoder) Has(name string) bool {
 
 // Only rejects unknown members of a nested object, whose schema belongs to its provider.
 func (d *Decoder) Only(names ...string) {
-	for name := range d.values {
+	for _, name := range slices.Sorted(maps.Keys(d.values)) {
 		found := false
 		for _, allowed := range names {
 			found = found || name == allowed
 		}
 		if !found && d.err == nil {
-			d.err = fmt.Errorf("unknown object attribute %q", name)
+			d.err = fmt.Errorf("unknown object attribute %q; allowed attributes: %v", d.path+name, names)
 		}
 	}
 }
@@ -55,15 +59,15 @@ func (d *Decoder) Err() error {
 	}
 	return nil
 }
-func (d *Decoder) fail(name string) {
+func (d *Decoder) fail(name, reason string) {
 	if d.err == nil {
-		d.err = fmt.Errorf("attribute %s has an invalid type or access mode", name)
+		d.err = fmt.Errorf("attribute %s %s", d.path+name, reason)
 	}
 }
 func (d *Decoder) value(name string, sensitive bool) (cty.Value, bool) {
 	a, declared := d.schema[name]
 	if !declared || a.Sensitive != sensitive {
-		d.fail(name)
+		d.fail(name, "cannot be read with this access mode")
 		return cty.NilVal, false
 	}
 	v, ok := d.values[name]
@@ -71,19 +75,19 @@ func (d *Decoder) value(name string, sensitive bool) (cty.Value, bool) {
 		return cty.NilVal, false
 	}
 	if !v.IsWhollyKnown() || v.IsNull() || v.ContainsMarked() {
-		d.fail(name)
+		d.fail(name, "must be a known, non-null value")
 		return cty.NilVal, false
 	}
 	return v, true
 }
 func (d *Decoder) String(name string) string {
-	v, ok := d.value(name, false)
-	if !ok {
-		d.fail(name)
+	if !d.Has(name) {
+		d.fail(name, "is required")
 		return ""
 	}
-	if !v.Type().Equals(cty.String) {
-		d.fail(name)
+	v, ok := d.value(name, false)
+	if !ok || !v.Type().Equals(cty.String) {
+		d.fail(name, "must be a string")
 		return ""
 	}
 	return v.AsString()
@@ -95,6 +99,10 @@ func (d *Decoder) OptionalString(name, fallback string) string {
 	return d.String(name)
 }
 func (d *Decoder) Int(name string) int {
+	if !d.Has(name) {
+		d.fail(name, "is required")
+		return 0
+	}
 	v, ok := d.value(name, false)
 	if ok && v.Type().Equals(cty.Number) {
 		n, acc := v.AsBigFloat().Int64()
@@ -102,7 +110,7 @@ func (d *Decoder) Int(name string) int {
 			return int(n)
 		}
 	}
-	d.fail(name)
+	d.fail(name, "must be an integer within range")
 	return 0
 }
 func (d *Decoder) Bool(name string, fallback bool) bool {
@@ -113,7 +121,7 @@ func (d *Decoder) Bool(name string, fallback bool) bool {
 	if v.Type().Equals(cty.Bool) {
 		return v.True()
 	}
-	d.fail(name)
+	d.fail(name, "must be a boolean")
 	return false
 }
 func (d *Decoder) Strings(name string) []string {
@@ -122,13 +130,13 @@ func (d *Decoder) Strings(name string) []string {
 		return nil
 	}
 	if !v.Type().IsTupleType() && !v.Type().IsListType() {
-		d.fail(name)
+		d.fail(name, "must be a list of strings")
 		return nil
 	}
 	out := []string{}
-	for _, x := range v.AsValueSlice() {
+	for i, x := range v.AsValueSlice() {
 		if x.IsNull() || !x.Type().Equals(cty.String) {
-			d.fail(name)
+			d.fail(fmt.Sprintf("%s[%d]", name, i), "must be a string")
 			return nil
 		}
 		out = append(out, x.AsString())
@@ -136,9 +144,13 @@ func (d *Decoder) Strings(name string) []string {
 	return out
 }
 func (d *Decoder) Object(name string) *Decoder {
+	if !d.Has(name) {
+		d.fail(name, "is required")
+		return d
+	}
 	v, ok := d.value(name, false)
 	if !ok || !v.Type().IsObjectType() {
-		d.fail(name)
+		d.fail(name, "must be an object")
 		return d
 	}
 	values := v.AsValueMap()
@@ -147,6 +159,7 @@ func (d *Decoder) Object(name string) *Decoder {
 		attrs = append(attrs, Attribute{Name: n})
 	}
 	child := NewDecoder(d.label, values, attrs, d.redactor)
+	child.path = d.path + name + "."
 	d.children = append(d.children, child)
 	return child
 }
@@ -158,7 +171,7 @@ func (d *Decoder) Objects(name string) []*Decoder {
 		return nil
 	}
 	if !v.Type().IsTupleType() && !v.Type().IsListType() {
-		d.fail(name)
+		d.fail(name, "must be a list of objects")
 		return nil
 	}
 	attrs := d.schema[name].Members
@@ -167,12 +180,14 @@ func (d *Decoder) Objects(name string) []*Decoder {
 		names = append(names, a.Name)
 	}
 	objects := []*Decoder{}
-	for _, item := range v.AsValueSlice() {
+	for i, item := range v.AsValueSlice() {
+		itemName := fmt.Sprintf("%s[%d]", name, i)
 		if item.IsNull() || !item.Type().IsObjectType() {
-			d.fail(name)
+			d.fail(itemName, "must be an object")
 			return nil
 		}
 		child := NewDecoder(d.label, item.AsValueMap(), attrs, d.redactor)
+		child.path = d.path + itemName + "."
 		child.Only(names...)
 		d.children = append(d.children, child)
 		objects = append(objects, child)
@@ -180,9 +195,13 @@ func (d *Decoder) Objects(name string) []*Decoder {
 	return objects
 }
 func (d *Decoder) Secret(name string) secret.Value {
+	if !d.Has(name) {
+		d.fail(name, "is required")
+		return secret.Value{}
+	}
 	v, ok := d.value(name, true)
 	if !ok || !v.Type().Equals(cty.String) {
-		d.fail(name)
+		d.fail(name, "must be a string")
 		return secret.Value{}
 	}
 	s := secret.New(v.AsString())

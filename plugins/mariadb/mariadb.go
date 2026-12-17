@@ -107,10 +107,11 @@ func decodeDatabase(d *plugin.Decoder) (operation, error) {
 	if err := validateDatabase(o.database); err != nil {
 		return o, err
 	}
-	for _, value := range []string{o.charset, o.collation} {
-		if value != "" && !charsetPattern.MatchString(value) {
-			return o, errors.New("charset and collation must be SQL names containing letters, digits or underscores")
-		}
+	if o.charset != "" && !charsetPattern.MatchString(o.charset) {
+		return o, errors.New("charset must contain 1 to 64 letters, digits or underscores")
+	}
+	if o.collation != "" && !charsetPattern.MatchString(o.collation) {
+		return o, errors.New("collation must contain 1 to 64 letters, digits or underscores")
 	}
 	return o, nil
 }
@@ -124,8 +125,11 @@ func decodeAccount(d *plugin.Decoder) (operation, error) {
 }
 
 func validateAccount(o operation) error {
-	if !accountPattern.MatchString(o.user) || !hostPattern.MatchString(o.host) {
-		return errors.New("user or host is invalid; user supports letters, digits, underscore, dot and hyphen")
+	if !accountPattern.MatchString(o.user) {
+		return errors.New("user must start with a letter, digit or underscore and contain at most 80 letters, digits, underscores, dots or hyphens")
+	}
+	if !hostPattern.MatchString(o.host) {
+		return errors.New("host must contain 1 to 255 letters, digits, underscores, dots, colons, percent signs, slashes or hyphens")
 	}
 	if slices.Contains([]string{"root", "mysql", "mariadb.sys"}, strings.ToLower(o.user)) {
 		return errors.New("built-in MariaDB accounts cannot be managed")

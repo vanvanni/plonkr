@@ -49,21 +49,16 @@ Run "plonk run HOST PROFILE --help" to inspect flags for a specific profile.`,
 			if len(args) > 1 && !strings.HasPrefix(args[1], "-") {
 				host, profileRef, rest = args[0], args[1], args[2:]
 				if err := runner.ValidateHost(host); err != nil {
-					return err
-				}
-			}
-			if host != "" {
-				if err := runner.ValidateHost(host); err != nil {
-					return err
+					return preflightError(err)
 				}
 			}
 			profilesDir, explicitDir, err := scanProfilesDir(rest)
 			if err != nil {
-				return err
+				return preflightError(err)
 			}
 			files, preview, err := scanPreparationOptions(rest)
 			if err != nil {
-				return err
+				return preflightError(err)
 			}
 			program, err := loadProgramVariables(
 				cmd.Context(),
@@ -75,7 +70,7 @@ Run "plonk run HOST PROFILE --help" to inspect flags for a specific profile.`,
 				cmd.OutOrStdout(),
 			)
 			if err != nil {
-				return err
+				return preflightError(err)
 			}
 			if program == nil {
 				return nil
@@ -83,6 +78,10 @@ Run "plonk run HOST PROFILE --help" to inspect flags for a specific profile.`,
 			return executeProfile(cmd.Context(), host, profileRef, nil, rest, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), program)
 		},
 	}
+}
+
+func preflightError(err error) error {
+	return fmt.Errorf("preflight: %w\nNo SSH connection was made.", err)
 }
 
 func scanPreparationOptions(args []string) ([]string, bool, error) {
@@ -170,6 +169,15 @@ func executeProfile(
 	runCmd.SetIn(stdin)
 	runCmd.SetOut(stdout)
 	runCmd.SetErr(stderr)
+	preflight := true
+	defer func() {
+		if result != nil && preflight {
+			result = preflightError(result)
+		}
+	}()
+	runCmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return fmt.Errorf("%w\nUse plonk run [HOST] PROFILE --help to list available flags.", err)
+	})
 	if program != nil {
 		r := program.Redactor()
 		defer r.Clear()
@@ -232,7 +240,7 @@ func executeProfile(
 			// for --tty so a prompt cannot discard subsequent input.
 			plan, err = bindRunVariables(cmd.Context(), program, values, plonkFiles, enabled, selectedBypass, dryRun, stdout)
 			if err != nil {
-				return fmt.Errorf("preflight: %w; no SSH connection was made", err)
+				return err
 			}
 		}
 		if plan == nil {
@@ -272,15 +280,26 @@ func executeProfile(
 					continue
 				}
 				for _, step := range task.Steps {
-					if step.Op != profile.OpRepo || len(step.MissingFlags(enabled)) > 0 {
+					if len(step.MissingFlags(enabled)) > 0 {
 						continue
 					}
-					repo, ok := plan.Repositories[step.Resource]
-					if !ok {
-						return fmt.Errorf("unknown repository %q", step.Resource)
-					}
-					if repo.Key != "" {
-						needed[repo.Key] = struct{}{}
+					switch step.Op {
+					case profile.OpSSHConnect:
+						if step.Connection == nil {
+							return fmt.Errorf("task %q: missing ssh_connect settings", task.Name)
+						}
+						ssh := runner.SSH{IdentityFile: step.Connection.IdentityFile}
+						if err := ssh.CheckIdentityFile(); err != nil {
+							return fmt.Errorf("task %q: %w", task.Name, err)
+						}
+					case profile.OpRepo:
+						repo, ok := plan.Repositories[step.Resource]
+						if !ok {
+							return fmt.Errorf("task %q: unknown repository %q", task.Name, step.Resource)
+						}
+						if repo.Key != "" {
+							needed[repo.Key] = struct{}{}
+						}
 					}
 				}
 			}
@@ -301,6 +320,7 @@ func executeProfile(
 		if err != nil {
 			return err
 		}
+		preflight = false
 
 		ssh := runner.SSH{Host: host, TTY: tty}
 		hostKeys := &runner.HostKeys{Approve: func(ctx context.Context, host, fingerprint string) error {
@@ -375,6 +395,9 @@ func executeProfile(
 		var runErr error
 		if !dryRun && host != "" && plan.NeedsTarget() && interactiveInput {
 			runErr = hostKeys.Verify(cmd.Context(), ssh)
+			if runErr != nil {
+				runErr = fmt.Errorf("verify SSH host %q before running tasks: %w", host, runErr)
+			}
 		}
 		if runErr != nil {
 			// The journal still reports every task as pending after a refused connection.

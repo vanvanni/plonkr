@@ -40,12 +40,13 @@ func configure(d *plugin.Decoder) (*client, error) {
 	token := d.Secret("token_secret")
 	fingerprint := d.OptionalString("tls_fingerprint", "")
 	insecure := d.Bool("insecure", false)
-	timeout, err := time.ParseDuration(d.OptionalString("timeout", "10m"))
-	if err != nil || timeout < time.Second || timeout > time.Hour {
-		return nil, errors.New("timeout must be a duration between 1s and 1h")
-	}
+	timeoutText := d.OptionalString("timeout", "10m")
 	if err := d.Err(); err != nil {
 		return nil, err
+	}
+	timeout, err := time.ParseDuration(timeoutText)
+	if err != nil || timeout < time.Second || timeout > time.Hour {
+		return nil, errors.New("timeout must be a duration between 1s and 1h")
 	}
 	if insecure && fingerprint != "" {
 		return nil, errors.New("insecure and tls_fingerprint cannot be used together")
@@ -60,8 +61,11 @@ func configure(d *plugin.Decoder) (*client, error) {
 	if u.Path != "" && u.Path != "/" && strings.TrimRight(u.Path, "/") != "/api2/json" {
 		return nil, errors.New("endpoint path must be empty or /api2/json")
 	}
-	if !tokenIDPattern.MatchString(id) || strings.ContainsAny(token.Reveal(), "\r\n\x00") || token.Reveal() == "" {
-		return nil, errors.New("invalid token_id or token_secret")
+	if !tokenIDPattern.MatchString(id) {
+		return nil, errors.New("token_id must have the form user@realm!tokenname")
+	}
+	if strings.ContainsAny(token.Reveal(), "\r\n\x00") || token.Reveal() == "" {
+		return nil, errors.New("token_secret must be non-empty and contain no NUL or line breaks")
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// An explicit insecure setting disables certificate and hostname verification.
@@ -146,7 +150,22 @@ func (c *client) request(ctx context.Context, method, path string, form url.Valu
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// Do not echo arbitrary API bodies, which may contain secrets or HTML.
-		return fmt.Errorf("Proxmox %s %s: HTTP %d (check API permissions and the Proxmox task log)", method, path, resp.StatusCode)
+		status := fmt.Sprintf("HTTP %d", resp.StatusCode)
+		if text := http.StatusText(resp.StatusCode); text != "" {
+			status += " " + text
+		}
+		hint := "Check the Proxmox server logs for this request."
+		switch resp.StatusCode {
+		case http.StatusBadRequest:
+			hint = "Check the resource settings and the Proxmox server logs."
+		case http.StatusUnauthorized:
+			hint = "Check the API token ID, secret, and expiration."
+		case http.StatusForbidden:
+			hint = "Check that the API token has permission for this operation."
+		case http.StatusNotFound:
+			hint = "Check that the requested node or resource exists on this Proxmox server."
+		}
+		return fmt.Errorf("Proxmox %s %s: %s. %s", method, path, status, hint)
 	}
 	const limit = 2 << 20
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))

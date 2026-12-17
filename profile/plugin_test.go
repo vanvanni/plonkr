@@ -134,7 +134,7 @@ func TestPluginValidationEdges(t *testing.T) {
 		{"unknown plugin", "plugin \"other\" {}\n" + pluginTasks, "unknown plugin", false},
 		{"unknown action", pluginSettings + strings.ReplaceAll(pluginDefinitions, "ping", "missing") + pluginTasks, "unknown", false},
 		{"duplicate definition", pluginSettings + pluginDefinitions + pluginDefinitions + pluginTasks, "duplicate", false},
-		{"unknown attribute", pluginSettings + strings.Replace(pluginDefinitions, `value = "web"`, `unknown = "web"`, 1) + pluginTasks, "schema", false},
+		{"unknown attribute", pluginSettings + strings.Replace(pluginDefinitions, `value = "web"`, `unknown = "web"`, 1) + pluginTasks, `An argument named "unknown" is not expected here`, false},
 		{"missing setting", strings.Replace(pluginSettings, ` endpoint = "https://example.test"`, "", 1) + pluginDefinitions + pluginTasks, "required", true},
 		{"conflict", pluginSettings + "plugin \"fake\" { token = \"other\" }\n" + pluginDefinitions + pluginTasks, "conflicting", true},
 		{"unknown call", pluginSettings + pluginDefinitions + strings.Replace(pluginTasks, `"db"`, `"missing"`, 1), "unknown fake definition", true},
