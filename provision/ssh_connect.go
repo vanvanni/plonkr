@@ -37,6 +37,9 @@ func (e *Executor) connectSSH(ctx context.Context, step profile.Step, out io.Wri
 	host, user := c.Host, c.User
 	ssh := e.SSH
 	ssh.IdentityFile = c.IdentityFile
+	if err := ssh.CheckIdentityFile(); err != nil {
+		return err
+	}
 	err := executeWait(ctx, step, out, realWaitClock{},
 		func(ctx context.Context, command string, remaining time.Duration, stdout, stderr io.Writer) error {
 			deadline, _ := ctx.Deadline()

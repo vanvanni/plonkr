@@ -141,12 +141,12 @@ func PrepareProfileWithVariables(
 	if ext == "" {
 		file, err = resolveProfileFile(root, name)
 		if err != nil {
-			return nil, fmt.Errorf("read profile %q (use ./ for a relative file path): %w", name, err)
+			return nil, fmt.Errorf("read profile %q in %q: %w\nUse ./ to specify a file relative to the working directory.", name, base, err)
 		}
 	}
 	source, err := readRegularFile(root, file, maxSourceSize)
 	if err != nil {
-		return nil, fmt.Errorf("read profile %q (use ./ for a relative file path): %w", name, err)
+		return nil, fmt.Errorf("read profile %q in %q: %w", file, base, err)
 	}
 	p, err := PrepareWithVariables(source, filepath.Join(base, file), base, values, sets...)
 	if err != nil {
@@ -207,7 +207,7 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 		return err
 	}
 	if _, diags := locals.context(unknownArguments(arguments), locals.order); diags.HasErrors() {
-		return diags
+		return detailedDiagnostics{diags}
 	}
 	doc := &profileDocument{
 		body: body, arguments: arguments, includes: []profileInclude{},
@@ -255,10 +255,10 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 	seen := map[string]bool{}
 	for _, include := range doc.includes {
 		if !validProfileReference(include.name) {
-			return fmt.Errorf("invalid include profile reference %q", include.name)
+			return fmt.Errorf("%s: invalid include profile reference %q; use a profile name relative to the setup root", filename, include.name)
 		}
 		if seen[include.name] {
-			return fmt.Errorf("include lists profile %q more than once", include.name)
+			return fmt.Errorf("%s: include lists profile %q more than once", filename, include.name)
 		}
 		seen[include.name] = true
 		root, err := l.directory()
@@ -267,14 +267,14 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 		}
 		file, err := resolveProfileFile(root, include.name)
 		if err != nil {
-			return fmt.Errorf("read profile %q: %w", include.name, err)
+			return fmt.Errorf("%s: read profile %q included from setup root %q: %w", filename, include.name, p.base, err)
 		}
 		childFile := filepath.Join(p.base, file)
 		p.profileFiles[include.name] = childFile
 		if _, exists := p.documents[childFile]; !exists || slices.Contains(append(stack, filename), childFile) {
 			child, err := readRegularFile(root, file, maxSourceSize)
 			if err != nil {
-				return fmt.Errorf("read profile %q: %w", include.name, err)
+				return fmt.Errorf("%s: read included profile %q: %w", filename, childFile, err)
 			}
 			if err := p.readDocument(l, child, childFile, append(stack, filename)); err != nil {
 				return err
@@ -296,7 +296,7 @@ func (p *Program) readDocument(l *profileLoader, source []byte, filename string,
 		}
 	}
 	if _, diags := stripped.Content(&profileSchema); diags.HasErrors() {
-		return diags
+		return detailedDiagnostics{diags}
 	}
 	return p.checkBody(l, stripped, unknownArguments(arguments), nil)
 }
@@ -315,7 +315,7 @@ func evaluateArgumentMap(expr hcl.Expression, ctx *hcl.EvalContext) (map[string]
 	}
 	value, diags := expr.Value(ctx)
 	if diags.HasErrors() {
-		return nil, diags
+		return nil, detailedDiagnostics{diags}
 	}
 	if !value.IsKnown() || value.IsNull() || !value.Type().IsObjectType() {
 		return nil, fmt.Errorf("%s: arguments must be an object with statically known keys", expr.Range())
@@ -335,7 +335,7 @@ func (p *Program) checkBody(l *profileLoader, body *hclsyntax.Body, ctx *hcl.Eva
 				return nil
 			})
 			if wrong {
-				return fmt.Errorf("run() is only allowed in script, not setup")
+				return fmt.Errorf("%s: run() is only allowed in script, not setup", attr.Range())
 			}
 		}
 		if err := p.checkExpression(l, attr.Expr, ctx, stack); err != nil {
@@ -349,7 +349,7 @@ func (p *Program) checkBody(l *profileLoader, body *hclsyntax.Body, ctx *hcl.Eva
 			eval.Functions = p.phase(PhaseScript).Functions
 		}
 		if _, diags := attr.Expr.Value(eval); diags.HasErrors() {
-			return diags
+			return detailedDiagnostics{diags}
 		}
 	}
 	for _, block := range body.Blocks {
@@ -362,7 +362,7 @@ func (p *Program) checkBody(l *profileLoader, body *hclsyntax.Body, ctx *hcl.Eva
 		if block.Type == "unit" {
 			if attr := block.Body.Attributes["source"]; attr != nil {
 				if _, diags := attr.Expr.Value(p.variableContext(nil)); diags.HasErrors() {
-					return fmt.Errorf("%s: unit source must resolve from literals or .plonkr values", attr.Range())
+					return fmt.Errorf("unit source must resolve from literals or .plonkr values: %w", detailedDiagnostics{diags})
 				}
 			}
 		}
@@ -384,7 +384,7 @@ func (p *Program) checkExpression(l *profileLoader, expr hclsyntax.Expression, c
 			return fmt.Errorf("%s: Variables may not be used except declared args inputs", traversal.SourceRange())
 		}
 		if _, diags := traversal.TraverseAbs(ctx); diags.HasErrors() {
-			return diags
+			return detailedDiagnostics{diags}
 		}
 	}
 	var checkErr error
@@ -484,7 +484,7 @@ func (p *Program) checkRun(l *profileLoader, call *hclsyntax.FunctionCallExpr, c
 		eval := snippetContext.NewChild()
 		eval.Functions = p.phase(PhaseScript).Functions
 		if _, diags := definition.expression.Value(eval); diags.HasErrors() {
-			return diags
+			return detailedDiagnostics{diags}
 		}
 		depth := 1
 		hclsyntax.VisitAll(definition.expression.(hclsyntax.Expression), func(node hclsyntax.Node) hcl.Diagnostics {
@@ -533,7 +533,7 @@ func checkBlockStructure(block *hclsyntax.Block) error {
 	}
 	_, diags := block.Body.Content(&schema)
 	if diags.HasErrors() {
-		return diags
+		return detailedDiagnostics{diags}
 	}
 	return nil
 }

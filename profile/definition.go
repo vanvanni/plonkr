@@ -16,7 +16,7 @@ func checkDefinitionLabel(expr hclsyntax.Expression, arguments []Argument) error
 			return fmt.Errorf("%s: definition names may reference only declared args inputs", traversal.SourceRange())
 		}
 		if _, diags := traversal.TraverseAbs(ctx); diags.HasErrors() {
-			return diags
+			return detailedDiagnostics{diags}
 		}
 	}
 	var err error
@@ -37,7 +37,10 @@ func (p *Program) bindDefinitionNames(bindings map[string]cty.Value) (map[string
 		name := entry.block.Labels[0]
 		if entry.label != nil {
 			v, diags := entry.label.Value(argumentContext(bindings[entry.file].AsValueMap()))
-			if diags.HasErrors() || !isType(v, cty.String) || !plugin.Label.MatchString(v.AsString()) {
+			if diags.HasErrors() {
+				return nil, fmt.Errorf("resolve %s definition name: %w", entry.provider, detailedDiagnostics{diags})
+			}
+			if !isType(v, cty.String) || !plugin.Label.MatchString(v.AsString()) {
 				return nil, fmt.Errorf("%s: resolved definition name must match %s", entry.label.Range(), plugin.Label.String())
 			}
 			name = v.AsString()

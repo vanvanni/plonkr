@@ -149,6 +149,15 @@ never prompts: unresolved inputs mean only argument contracts are checked, not
 that the profile is ready to execute. `run --dry-run` resolves inputs just like a
 real run, but makes no SSH connection.
 
+Run `plonk validate PROFILE` with the same `--arg`, `--plonk-file`, and
+`--profiles-dir` values as your run to check profile inputs offline. Profile
+diagnostics identify the source location and report each parser or schema error
+available for that check. If a `read_file()` path comes from a private variable,
+the error identifies the variable and masks its value. A run checks the paths
+of active `ssh_connect` identity files before executing any tasks. After
+execution starts, check the failing task and step in the summary and open the
+run log for OpenSSH, command, or provider output.
+
 Argument references work in configuration values, repository fields, unit `vars`
 and task bodies (including locks). Unit `source`, include names, snippet names,
 flag names and block labels remain static, except for the beta.15 plugin

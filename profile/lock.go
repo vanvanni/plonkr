@@ -46,7 +46,7 @@ var lockSchema = hcl.BodySchema{
 func decodeLock(block *hcl.Block) (Lock, error) {
 	content, diagnostics := block.Body.Content(&lockSchema)
 	if diagnostics.HasErrors() {
-		return Lock{}, diagnostics
+		return Lock{}, detailedDiagnostics{diagnostics}
 	}
 	fields, err := evaluateLiterals(content.Attributes, "exists", "eval")
 	if err != nil {

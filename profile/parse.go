@@ -92,7 +92,7 @@ func parseDefinitionBody(source []byte, filename string, providers []string) (*h
 	source = normalizeNewlines(source)
 	file, labels, diagnostics := syntax.ParseConfig(documentBody(source, filename), filename, providers)
 	if diagnostics.HasErrors() {
-		return nil, nil, diagnostics
+		return nil, nil, detailedDiagnostics{diagnostics}
 	}
 	return file.Body.(*hclsyntax.Body), labels, nil
 }
@@ -130,7 +130,7 @@ func (l *profileLoader) compile(filename string, stack []string) (compiledProfil
 	syntax := doc.stripped()
 	ctx := l.program.variableContext(argumentContext(l.bindings[filename].AsValueMap()))
 	if _, diags := doc.locals.context(ctx, doc.locals.order); diags.HasErrors() {
-		return compiledProfile{}, diags
+		return compiledProfile{}, detailedDiagnostics{diags}
 	}
 	body := scopedBody{Body: syntax, context: ctx}
 	var err error
@@ -142,7 +142,7 @@ func (l *profileLoader) compile(filename string, stack []string) (compiledProfil
 	}
 	content, diagnostics := body.Content(&profileSchema)
 	if diagnostics.HasErrors() {
-		return compiledProfile{}, diagnostics
+		return compiledProfile{}, detailedDiagnostics{diagnostics}
 	}
 	fields, err := evaluateLiterals(content.Attributes, "name", "include")
 	if err != nil {
@@ -247,7 +247,7 @@ func (l *profileLoader) compileTasks(block *hcl.Block, result *compiledProfile) 
 		Blocks: []hcl.BlockHeaderSchema{{Type: "task", LabelNames: []string{"name"}}},
 	})
 	if diagnostics.HasErrors() {
-		return diagnostics
+		return detailedDiagnostics{diagnostics}
 	}
 
 	orders := make(map[int]string)
@@ -279,7 +279,7 @@ func (l *profileLoader) compileTask(block *hcl.Block, plan *Plan, limit int) (Ta
 	}
 	content, diagnostics := block.Body.Content(&taskSchema)
 	if diagnostics.HasErrors() {
-		return Task{}, diagnostics
+		return Task{}, detailedDiagnostics{diagnostics}
 	}
 	attrs := content.Attributes
 	fields, err := evaluateLiterals(attrs, "order", "bypass")
@@ -325,7 +325,7 @@ func (l *profileLoader) compileTask(block *hcl.Block, plan *Plan, limit int) (Ta
 	if attribute := attrs["setup"]; attribute != nil {
 		value, diagnostics := attribute.Expr.Value(l.program.phase(PhaseSetup))
 		if diagnostics.HasErrors() {
-			return Task{}, diagnostics
+			return Task{}, detailedDiagnostics{diagnostics}
 		}
 		task.Steps, err = decodeSetupSteps(value, plan, limit)
 		if err != nil {
@@ -335,7 +335,7 @@ func (l *profileLoader) compileTask(block *hcl.Block, plan *Plan, limit int) (Ta
 	if attribute := attrs["script"]; attribute != nil {
 		value, diagnostics := attribute.Expr.Value(l.program.phase(PhaseScript))
 		if diagnostics.HasErrors() {
-			return Task{}, diagnostics
+			return Task{}, detailedDiagnostics{diagnostics}
 		}
 		steps, _, err := l.decodeScriptSteps(value, nil, limit-len(task.Steps))
 		if err != nil {
@@ -356,7 +356,7 @@ func blockAttributes(body hcl.Body, names ...string) (hcl.Attributes, error) {
 	}
 	content, diagnostics := body.Content(&schema)
 	if diagnostics.HasErrors() {
-		return nil, diagnostics
+		return nil, detailedDiagnostics{diagnostics}
 	}
 	return content.Attributes, nil
 }

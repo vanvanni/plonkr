@@ -3,8 +3,10 @@ package plonkfile
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -29,11 +31,17 @@ func parse(data []byte, path string) (map[string]cty.Value, error) {
 	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
 	file, diags := hclsyntax.ParseConfig(data, path, hcl.InitialPos)
 	if diags.HasErrors() {
+		messages := []string{}
 		for _, d := range diags {
 			if d.Severity == hcl.DiagError {
-				return nil, fmt.Errorf("%s: invalid variables syntax", d.Subject)
+				where := path
+				if d.Subject != nil {
+					where = d.Subject.String()
+				}
+				messages = append(messages, fmt.Sprintf("%s: %s", where, d.Summary))
 			}
 		}
+		return nil, fmt.Errorf("invalid variables syntax:\n%s", strings.Join(messages, "\n"))
 	}
 	body := file.Body.(*hclsyntax.Body)
 	attributes := map[string]*hclsyntax.Attribute{}
@@ -43,7 +51,8 @@ func parse(data []byte, path string) (map[string]cty.Value, error) {
 		if depth >= maxDepth && len(body.Blocks) > 0 {
 			return fmt.Errorf("variable path exceeds 16 segments")
 		}
-		for name, attr := range body.Attributes {
+		for _, name := range slices.Sorted(maps.Keys(body.Attributes)) {
+			attr := body.Attributes[name]
 			if !validName.MatchString(name) {
 				return fmt.Errorf("%s: invalid variable name", attr.NameRange)
 			}
@@ -88,7 +97,7 @@ func parse(data []byte, path string) (map[string]cty.Value, error) {
 			Impl: func(args []cty.Value, _ cty.Type) (cty.Value, error) {
 				data, err := readCredential(filepath.Dir(path), args[0].AsString())
 				if err != nil {
-					return cty.NilVal, fmt.Errorf("file() target is missing or unsafe")
+					return cty.NilVal, credentialReadReason(err)
 				}
 				defer clear(data)
 				text := string(data)
@@ -126,13 +135,20 @@ func parse(data []byte, path string) (map[string]cty.Value, error) {
 			}
 			value, err = resolve(target)
 			if err != nil {
-				return cty.NilVal, err
+				return cty.NilVal, fmt.Errorf("%s: variable %s: %w", attr.Expr.Range(), name, err)
 			}
 		} else {
 			var diags hcl.Diagnostics
 			value, diags = attr.Expr.Value(ctx)
 			if diags.HasErrors() {
-				return cty.NilVal, fmt.Errorf("%s: variable %s: could not read file() target (missing, unsafe, or Unicode would change; credentials must be NFC)", attr.Expr.Range(), name)
+				for _, diag := range diags {
+					if call, ok := hcl.DiagnosticExtra[hclsyntax.FunctionCallDiagExtra](diag); ok {
+						if err := call.FunctionCallError(); err != nil {
+							return cty.NilVal, fmt.Errorf("%s: variable %s: file(): %w", attr.Expr.Range(), name, err)
+						}
+					}
+				}
+				return cty.NilVal, fmt.Errorf("%s: variable %s could not evaluate file(); supply a string path", attr.Expr.Range(), name)
 			}
 		}
 		if value.IsNull() || !value.IsWhollyKnown() {
@@ -156,7 +172,7 @@ func parse(data []byte, path string) (map[string]cty.Value, error) {
 		delete(visiting, name)
 		return value, nil
 	}
-	for name := range attributes {
+	for _, name := range slices.Sorted(maps.Keys(attributes)) {
 		if _, err := resolve(name); err != nil {
 			return nil, err
 		}

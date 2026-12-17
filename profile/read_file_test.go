@@ -53,6 +53,28 @@ tasks {
 	if _, ok := plan.Definitions["proxmox"]["web"]; !ok {
 		t.Fatal("public key file was not accepted by Proxmox decoder")
 	}
+	wrongDir := filepath.ToSlash(filepath.Join(dir, "wrong-ssh-dir"))
+	_, err = p.BindVariables(nil, map[string]cty.Value{"ssh_dir": cty.StringVal(wrongDir)})
+	if err == nil {
+		t.Fatal("expected missing public key error")
+	}
+	for _, want := range []string{"test.hcl:", "public_keys", "read_file(", "file does not exist", "Check plonk.ssh_dir"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q is missing %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "wrong-ssh-dir") {
+		t.Errorf("error exposed the private variable value: %v", err)
+	}
+	badType := strings.Replace(source, `size = 8`, `size = "large"`, 1)
+	p, err = profile.Prepare([]byte(badType), "test.hcl", dir, plugins.All())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.BindVariables(nil, map[string]cty.Value{"ssh_dir": cty.StringVal(filepath.ToSlash(dir))})
+	if err == nil || !strings.Contains(err.Error(), "rootfs.size must be an integer") {
+		t.Errorf("nested attribute diagnostic = %v", err)
+	}
 }
 
 func TestReadFilePluginBinding(t *testing.T) {
@@ -108,14 +130,18 @@ tasks {
 func TestReadFileRelativeAndUnsafeTargets(t *testing.T) {
 	dir := t.TempDir()
 	for name, data := range map[string][]byte{
-		"valid": []byte("text\n"), "nul": {0}, "invalid-utf8": {0xff},
+		"valid": []byte("text\n"), "contains-nul": {0}, "invalid-utf8": {0xff},
 		"large": []byte(strings.Repeat("x", (64<<10)+1)),
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, target := range []string{"valid", "nul", "invalid-utf8", "large", "missing", ".", "../outside", ".stignore"} {
+	for target, want := range map[string]string{
+		"valid": "", "contains-nul": "UTF-8 without NUL", "invalid-utf8": "UTF-8 without NUL",
+		"large": "64 KiB limit", "missing": "file does not exist", ".": "must be a regular file",
+		"../outside": "relative to setup root", ".stignore": "refusing Syncthing metadata path",
+	} {
 		t.Run(target, func(t *testing.T) {
 			source := pluginSettings + fmt.Sprintf("fake \"web\" {\n action = \"ping\"\n value = read_file(%q)\n}\n", target) +
 				strings.ReplaceAll(pluginTasks, `fake("web", "db")`, `fake("web")`)
@@ -128,6 +154,9 @@ func TestReadFileRelativeAndUnsafeTargets(t *testing.T) {
 				if err == nil {
 					plan.ClosePlugins()
 					t.Fatal("unsafe target accepted")
+				}
+				if !strings.Contains(err.Error(), fmt.Sprintf("read_file(%q) relative to setup root", target)) || !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q must identify the target and explain %q", err, want)
 				}
 				return
 			}

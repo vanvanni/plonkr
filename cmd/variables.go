@@ -113,7 +113,7 @@ func bindRunVariables(ctx context.Context, p *profile.Program, args map[string]c
 				return nil, err
 			}
 		}
-		_, err := fmt.Fprintf(out, "Unresolved variables: %s\n", strings.Join(missing, ", "))
+		_, err := fmt.Fprintf(out, "Unresolved variables: %s\nAdd them to .plonkr or pass --plonk-file to check the full plan.\n", strings.Join(missing, ", "))
 		return nil, err
 	}
 	plan, err := p.BindVariables(args, values, flags, bypass)

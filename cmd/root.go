@@ -2,6 +2,7 @@
 package cmd
 
 import (
+	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
@@ -19,6 +20,9 @@ func New(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
+	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+		return fmt.Errorf("%w\nUse %s --help to list available flags.", err, cmd.CommandPath())
+	})
 	root.AddCommand(newInitCmd(), newRunCmd(), newValidateCmd(), newVersionCmd())
 	return root
 }

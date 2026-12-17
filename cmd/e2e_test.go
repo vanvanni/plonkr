@@ -269,6 +269,75 @@ func TestE2EConnectionFailureIsDistinctFromCommandFailure(t *testing.T) {
 	if err == nil || ExitCode(err) != 255 {
 		t.Fatalf("err = %v, exit code = %d, want 255", err, ExitCode(err))
 	}
+	if got := ErrorText(err); !strings.Contains(got, `SSH to "web-1": exit status 255`) || !strings.Contains(got, "OpenSSH output") {
+		t.Errorf("SSH failure diagnostic = %q", got)
+	}
+}
+
+func TestE2EValidationDiagnostics(t *testing.T) {
+	t.Run("multiple profile errors", func(t *testing.T) {
+		env := newE2E(t)
+		path := env.profile("configuration {\n timeznoe = \"UTC\"\n other = true\n}\n")
+		for _, args := range [][]string{{"validate", path}, {"run", path}} {
+			_, _, err := runWith(t.Context(), args...)
+			if err == nil {
+				t.Fatal("expected profile failure")
+			}
+			got := ErrorText(err)
+			for _, want := range []string{`p.hcl:2,`, `p.hcl:3,`, `"timeznoe"`, `"other"`} {
+				if !strings.Contains(got, want) {
+					t.Errorf("%s error missing %q: %s", args[0], want, got)
+				}
+			}
+			if args[0] == "run" && !strings.Contains(got, "No SSH connection was made.") {
+				t.Errorf("run did not report preflight state: %s", got)
+			}
+		}
+		env.noConnections()
+	})
+	t.Run("private variables file", func(t *testing.T) {
+		env := newE2E(t)
+		path := env.profile(`configuration { timezone = plonk.zone }`)
+		if err := os.WriteFile(filepath.Join(env.dir, ".plonkr"), []byte(`zone = file("private-missing-path")`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err := runWith(t.Context(), "validate", path)
+		if err == nil {
+			t.Fatal("expected variables file failure")
+		}
+		got := ErrorText(err)
+		if !strings.Contains(got, ".plonkr:1,") || !strings.Contains(got, "variable zone: file(): file does not exist") ||
+			strings.Contains(got, "private-missing-path") {
+			t.Errorf("private variables file diagnostic = %q", got)
+		}
+		env.noConnections()
+	})
+	t.Run("missing SSH identity", func(t *testing.T) {
+		env := newE2E(t)
+		path := env.profile(`tasks {
+ task "Connect" {
+  order = 0
+  ssh_connect {
+   host = "web-1"
+   identity_file = "missing-identity"
+  }
+ }
+}`)
+		_, _, err := runWith(t.Context(), "run", path)
+		if err == nil {
+			t.Fatal("expected SSH identity preflight failure")
+		}
+		got := ErrorText(err)
+		for _, want := range []string{`task "Connect"`, "SSH identity_file on the controller", "missing-identity", "No SSH connection was made."} {
+			if !strings.Contains(got, want) {
+				t.Errorf("identity error missing %q: %s", want, got)
+			}
+		}
+		env.noConnections()
+		if len(env.logs()) != 0 {
+			t.Fatal("opened journal before checking the SSH identity")
+		}
+	})
 }
 
 func TestE2ERemoteOutputCannotDriveTheTerminal(t *testing.T) {

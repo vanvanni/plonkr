@@ -39,7 +39,11 @@ func Run(ctx context.Context, plan *profile.Plan, opts Options, exec StepExecuto
 	r := newRun(plan, opts, emit)
 	for i, task := range plan.Tasks {
 		if err := ctx.Err(); err != nil {
-			return r.abort(StatusCancelled, err)
+			return r.abort(StatusCancelled, fmt.Errorf("run stopped before task %q: %w", task.Name, err))
+		}
+		location := fmt.Sprintf("task %q", task.Name)
+		if task.Source != "" {
+			location += fmt.Sprintf(" from %q", task.Source)
 		}
 
 		r.send(Event{Kind: TaskStarted, Task: i, Status: StatusRunning, Text: task.Name})
@@ -62,7 +66,7 @@ func Run(ctx context.Context, plan *profile.Plan, opts Options, exec StepExecuto
 		if locked && !opts.DryRun && !opts.Force {
 			held, why, err := checkLock(ctx, opts.Locks, task)
 			if err != nil {
-				status, lockErr := StatusFailed, fmt.Errorf("task %q: lock: %w", task.Name, err)
+				status, lockErr := StatusFailed, fmt.Errorf("%s: check lock: %w", location, err)
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					status, lockErr = StatusCancelled, ctxErr
 				}
@@ -126,7 +130,14 @@ func Run(ctx context.Context, plan *profile.Plan, opts Options, exec StepExecuto
 			}
 			if err != nil {
 				status := StatusFailed
-				stepErr := fmt.Errorf("task %q, step %d (%s): %w", task.Name, j+1, step.Op.String(), err)
+				operation := step.Op.String()
+				if step.Op == profile.OpPlugin && step.Plugin != "" {
+					operation = step.Plugin
+					if step.Resource != "" {
+						operation += " " + step.Resource
+					}
+				}
+				stepErr := fmt.Errorf("%s, step %d (%s): %w", location, j+1, operation, err)
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					status, stepErr = StatusCancelled, ctxErr
 				}
@@ -148,7 +159,7 @@ func Run(ctx context.Context, plan *profile.Plan, opts Options, exec StepExecuto
 		counts := r.summary.Tasks[i].Counts
 		if locked && !opts.DryRun && counts.Completed > 0 {
 			if err := recordLock(ctx, opts.Locks, task); err != nil {
-				status, lockErr := StatusFailed, fmt.Errorf("task %q: record lock state: %w", task.Name, err)
+				status, lockErr := StatusFailed, fmt.Errorf("%s: record lock state: %w", location, err)
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					status, lockErr = StatusCancelled, ctxErr
 				}

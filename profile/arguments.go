@@ -131,7 +131,7 @@ func decodeArguments(body *hclsyntax.Body, snippet bool) ([]Argument, error) {
 			Blocks: []hcl.BlockHeaderSchema{{Type: "argument", LabelNames: []string{"name"}}},
 		})
 		if diags.HasErrors() {
-			return nil, diags
+			return nil, detailedDiagnostics{diags}
 		}
 		for _, decl := range content.Blocks {
 			name := decl.Labels[0]
@@ -144,7 +144,7 @@ func decodeArguments(body *hclsyntax.Body, snippet bool) ([]Argument, error) {
 				Blocks:     []hcl.BlockHeaderSchema{{Type: "validation"}},
 			})
 			if diags.HasErrors() {
-				return nil, diags
+				return nil, detailedDiagnostics{diags}
 			}
 			typeName := hcl.ExprAsKeyword(fields.Attributes["type"].Expr)
 			if len(plonkNames(fields.Attributes["type"].Expr)) > 0 {
