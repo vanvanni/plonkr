@@ -39,7 +39,7 @@
 <li><strong>Load.</strong> Profiles, includes and snippets are expanded into one plan.</li>
 <li><strong>Inputs.</strong> Arguments are checked, and a terminal run asks any open questions.</li>
 <li><strong>Validate.</strong> The resolved plan is checked: resources, locks, templates, variables.</li>
-<li><strong>Connect.</strong> Only now are deploy keys read, a run log opened and SSH started.</li>
+<li><strong>Connect.</strong> Plonk checks local SSH identity paths, reads deploy keys, opens a run log and starts SSH.</li>
 <li><strong>Execute.</strong> Tasks run in order, one step at a time.</li>
 </ol>
 <p>Anything wrong with the profile fails before step 4, so nothing on the target has changed.</p>
@@ -53,6 +53,7 @@
 </tbody></table></div>
 <p>A preview is a plan, not proof that credentials, privileges or remote software will work. Pass <code>--arg name=value</code> for unattended runs.</p>
 <p>For profiles that pick their target with <code>ssh_connect</code>, leave out HOST: <code>plonk run PROFILE</code>.</p>
+<p>Validation reports each available parser or schema error with its location. For a failed <code>read_file()</code> call, check the file-read reason and any <code>plonk.*</code> variable named in the error. Private values are masked. Preflight errors occur before any SSH connection.</p>
 
 <h2 id="results">Result states</h2>
 <div class="table-wrap"><table>
@@ -68,7 +69,7 @@
 
 <h2 id="failure">When a step fails</h2>
 <p>The run stops at the first failure. Only the <code>ssh_connect</code> step retries (until its timeout); nothing else retries. There is no rollback or resume, so a failed step can leave partial changes.</p>
-<p>Fix the cause and run the profile again. Managed operations accept work that is already done, such as an existing group or a matching checkout. Use <a href="reference.html#lock">locks</a> to skip your own shell tasks once they have taken effect.</p>
+<p>The final error identifies the task and step. See the run log for command, OpenSSH or provider output. Fix the cause and run the profile again. Managed operations accept work that is already done, such as an existing group or a matching checkout. Use <a href="reference.html#lock">locks</a> to skip your own shell tasks once they have taken effect.</p>
 <p>Ctrl+C stops the local SSH client, but cannot guarantee that every remote child process stops.</p>
 
 <h2 id="host-keys">Host keys</h2>
