@@ -8,7 +8,7 @@ function copySource(source, target) {
   if (fs.existsSync(target)) fs.chmodSync(target, 0o644);
   fs.writeFileSync(target, fs.readFileSync(source));
 }
-const env = {...process.env, GOTOOLCHAIN: 'go1.27.4', GOOS: 'js', GOARCH: 'wasm', CGO_ENABLED: '0'};
+const env = {...process.env, GOTOOLCHAIN: 'go1.27.5', GOOS: 'js', GOARCH: 'wasm', CGO_ENABLED: '0'};
 const options = {cwd: path.join(root, 'formatter'), env, windowsHide: true};
 const goroot = execFileSync('go', ['env', 'GOROOT'], options).toString().trim();
 fs.mkdirSync(path.join(root, 'wasm'), {recursive: true});

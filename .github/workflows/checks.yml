@@ -76,7 +76,7 @@ jobs:
           node-version: '24'
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: extension/formatter/go.sum
       - run: npm ci
       - run: npm test
