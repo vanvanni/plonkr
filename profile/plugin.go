@@ -91,7 +91,7 @@ func (p *Program) checkPlugins() error {
 					}
 					v, diags := entry.label.Value(unknownArguments(doc.arguments))
 					if diags.HasErrors() {
-						return fmt.Errorf("%s: invalid definition name template", entry.label.Range())
+						return fmt.Errorf("invalid %s definition name template: %w", name, detailedDiagnostics{diags})
 					}
 					label = ""
 					if v.IsKnown() && !v.IsNull() && v.Type() == cty.String {
@@ -140,7 +140,7 @@ func (p *Program) checkPlugins() error {
 				schema.Attributes = append(schema.Attributes, hcl.AttributeSchema{Name: "action", Required: true}, hcl.AttributeSchema{Name: "ensure"})
 			}
 			if _, diags := b.Body.Content(&schema); diags.HasErrors() {
-				return fmt.Errorf("%s: invalid %s attribute schema", b.DefRange(), name)
+				return fmt.Errorf("invalid %s block: %w", name, detailedDiagnostics{diags})
 			}
 			for _, a := range attrs {
 				attr := b.Body.Attributes[a.Name]
@@ -149,7 +149,7 @@ func (p *Program) checkPlugins() error {
 				}
 				if a.Static {
 					if _, diags := attr.Expr.Value(nil); diags.HasErrors() {
-						return fmt.Errorf("%s: %s must be static", attr.Range(), a.Name)
+						return fmt.Errorf("%s must be static: %w", a.Name, detailedDiagnostics{diags})
 					}
 				}
 				invalidCall := false
@@ -173,10 +173,10 @@ func (p *Program) checkPlugins() error {
 				}
 				ctx.Variables["plonk"] = object
 				if err := p.checkExpression(nil, attr.Expr, ctx, nil); err != nil {
-					return fmt.Errorf("%s: invalid plugin attribute %s", attr.Range(), a.Name)
+					return fmt.Errorf("%s: invalid plugin attribute %s: %w", attr.Range(), a.Name, err)
 				}
 				if _, diags := attr.Expr.Value(ctx); diags.HasErrors() {
-					return fmt.Errorf("%s: invalid plugin attribute %s", attr.Range(), a.Name)
+					return fmt.Errorf("%s: invalid plugin attribute %s: %s", attr.Range(), a.Name, pluginDiagnostic(diags))
 				}
 			}
 		}
@@ -310,8 +310,8 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) (result
 			spec, _ := p.plugins.Get(name)
 			for n, a := range b.Body.Attributes {
 				v, diags := a.Expr.Value(p.pluginContext(argumentContext(bindings[file].AsValueMap()), plan.Secrets))
-				if diags.HasErrors() || !v.IsWhollyKnown() || v.IsNull() {
-					return fmt.Errorf("%s: invalid plugin %s setting %s", a.Range(), name, n)
+				if err := pluginValueError(v, diags); err != nil {
+					return fmt.Errorf("%s: invalid plugin %s setting %s: %w", a.Range(), name, n, err)
 				}
 				if prev, ok := settings[name][n]; ok && !prev.RawEquals(v) {
 					return fmt.Errorf("%s: conflicting plugin %s setting %s", a.Range(), name, n)
@@ -325,12 +325,12 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) (result
 		spec, _ := p.plugins.Get(name)
 		for _, a := range spec.Settings {
 			if _, ok := settings[name][a.Name]; a.Required && !ok {
-				return fmt.Errorf("plugin %s setting %s is required", name, a.Name)
+				return fmt.Errorf("plugin %s setting %s is required; set it in plugin %q", name, a.Name, name)
 			}
 		}
 		session, err := spec.Configure(plugin.NewDecoder(name, settings[name], spec.Settings, plan.Secrets))
 		if err != nil {
-			return fmt.Errorf("plugin %s Configure: %s", name, plan.Secrets.Text(err.Error()))
+			return fmt.Errorf("configure plugin %s: %s", name, plan.Secrets.Text(err.Error()))
 		}
 		plan.PluginSessions[name] = session
 	}
@@ -384,15 +384,15 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) (result
 					continue
 				}
 				v, diags := a.Expr.Value(p.pluginContext(argumentContext(bindings[entry.file].AsValueMap()), plan.Secrets))
-				if diags.HasErrors() || !v.IsWhollyKnown() || v.IsNull() {
-					return fmt.Errorf("%s: invalid plugin attribute %s", a.Range(), n)
+				if err := pluginValueError(v, diags); err != nil {
+					return fmt.Errorf("%s: invalid plugin attribute %s: %w", a.Range(), n, err)
 				}
 				values[n] = v
 				registerSecret(plan.Secrets, entry.action.Attributes, n, v)
 			}
 			v, err := entry.action.Decode(plugin.NewDecoder(step.Resource, values, entry.action.Attributes, plan.Secrets))
 			if err != nil {
-				return fmt.Errorf("%s: Decode: %s", entry.block.DefRange(), plan.Secrets.Text(err.Error()))
+				return fmt.Errorf("%s: invalid %s definition %q for %s: %s", entry.block.DefRange(), step.Plugin, step.Resource, entry.action.Name, plan.Secrets.Text(err.Error()))
 			}
 			plan.Definitions[step.Plugin][step.Resource] = Definition{Action: entry.action.Name, Absent: entry.absent, Value: v, Range: entry.block.DefRange(), Sensitive: sensitivePluginAttributes(entry.block)}
 		}
@@ -400,6 +400,39 @@ func (p *Program) bindPlugins(plan *Plan, bindings map[string]cty.Value) (result
 	fail = false
 	return nil
 }
+func pluginValueError(value cty.Value, diags hcl.Diagnostics) error {
+	if diags.HasErrors() {
+		return errors.New(pluginDiagnostic(diags))
+	}
+	if !value.IsWhollyKnown() {
+		return errors.New("expression could not be fully resolved")
+	}
+	if value.IsNull() {
+		return errors.New("expression resolved to null")
+	}
+	return nil
+}
+
+func pluginDiagnostic(diags hcl.Diagnostics) string {
+	for _, diag := range diags {
+		if diag.Severity != hcl.DiagError {
+			continue
+		}
+		if call, ok := hcl.DiagnosticExtra[hclsyntax.FunctionCallDiagExtra](diag); ok && call.CalledFunctionName() == "read_file" {
+			if err := call.FunctionCallError(); err != nil {
+				message := err.Error()
+				if diag.Expression != nil {
+					if names := plonkNames(diag.Expression); len(names) > 0 {
+						message += ". Check plonk." + strings.Join(names, ", plonk.")
+					}
+				}
+				return message
+			}
+		}
+	}
+	return detailedDiagnostics{diags}.Error()
+}
+
 func registerSecret(r *secret.Redactor, attrs []plugin.Attribute, name string, v cty.Value) {
 	for _, a := range attrs {
 		if a.Name != name {

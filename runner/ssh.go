@@ -39,6 +39,21 @@ func ValidateHost(host string) error {
 	return profile.ValidateSSHHost(host)
 }
 
+// CheckIdentityFile verifies a controller-side path without reading the key.
+func (s SSH) CheckIdentityFile() error {
+	if s.IdentityFile == "" {
+		return nil
+	}
+	info, err := os.Stat(s.IdentityFile)
+	if err != nil {
+		return fmt.Errorf("check SSH identity_file on the controller: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("SSH identity_file %q must be a regular file on the controller", s.IdentityFile)
+	}
+	return nil
+}
+
 // Execute runs command on the remote host using sh -ec.
 func (s SSH) Execute(ctx context.Context, command string, stdout, stderr io.Writer) error {
 	return s.execute(ctx, command, s.Stdin, stdout, stderr)
@@ -58,14 +73,8 @@ func (s SSH) execute(ctx context.Context, command string, input io.Reader, stdou
 	if err := ValidateHost(s.Host); err != nil {
 		return err
 	}
-	if s.IdentityFile != "" {
-		info, err := os.Stat(s.IdentityFile)
-		if err != nil {
-			return fmt.Errorf("SSH identity_file: %w", err)
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("SSH identity_file must be a regular file")
-		}
+	if err := s.CheckIdentityFile(); err != nil {
+		return err
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -147,5 +156,15 @@ func (s SSH) execute(ctx context.Context, command string, input io.Reader, stdou
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}
-	return err
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return fmt.Errorf("OpenSSH client (ssh) was not found on the controller's PATH: %w", err)
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 255 {
+		return fmt.Errorf("SSH to %q: %w (see OpenSSH output for details)", s.Host, err)
+	}
+	return fmt.Errorf("execute command over SSH on %q: %w", s.Host, err)
 }

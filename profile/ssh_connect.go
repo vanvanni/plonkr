@@ -124,6 +124,7 @@ var pluginNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
 // Without a connection block the existing HOST-based ordering stays unchanged.
 func (p *Plan) arrangeConnection() error {
 	connection := -1
+	var connectionTask string
 	baselines := []Task{}
 	includes := []Task{}
 	ordered := []Task{}
@@ -135,12 +136,13 @@ func (p *Plan) arrangeConnection() error {
 		for _, step := range task.Steps {
 			if step.Op == OpSSHConnect {
 				if connection >= 0 {
-					return fmt.Errorf("only one ssh_connect is allowed per run")
+					return fmt.Errorf("only one ssh_connect is allowed per run; found one in task %q and another in task %q", connectionTask, task.Name)
 				}
 				if task.Source != "" {
-					return fmt.Errorf("ssh_connect must be in the selected profile; included profiles run after connection")
+					return fmt.Errorf("ssh_connect must be in the selected profile; move it from task %q in %q", task.Name, task.Source)
 				}
 				connection = len(ordered)
+				connectionTask = task.Name
 			}
 		}
 		if task.Source != "" {
@@ -154,7 +156,7 @@ func (p *Plan) arrangeConnection() error {
 	}
 	for _, task := range ordered[:connection] {
 		if taskNeedsSSH(task) {
-			return fmt.Errorf("task %q needs SSH before ssh_connect", task.Name)
+			return fmt.Errorf("task %q needs SSH before ssh_connect; give task %q an earlier order", task.Name, connectionTask)
 		}
 	}
 	tasks := append([]Task{}, ordered[:connection+1]...)
@@ -192,20 +194,20 @@ func (p *Plan) ValidateConnection(flags, bypass map[string]bool) error {
 	if !p.HasSSHConnect() {
 		return nil
 	}
-	connectBypassed, needsSSH := false, false
+	var bypassedConnection, dependent *Task
 	for _, task := range p.Tasks {
 		ignored := task.Bypass || bypass[task.Name]
 		for _, step := range task.Steps {
-			if step.Op == OpSSHConnect {
-				connectBypassed = ignored
+			if step.Op == OpSSHConnect && ignored {
+				bypassedConnection = &task
 			}
-			if !ignored && len(step.MissingFlags(flags)) == 0 && taskNeedsSSH(Task{Steps: []Step{step}, Lock: task.Lock}) {
-				needsSSH = true
+			if dependent == nil && !ignored && len(step.MissingFlags(flags)) == 0 && taskNeedsSSH(Task{Steps: []Step{step}, Lock: task.Lock}) {
+				dependent = &task
 			}
 		}
 	}
-	if connectBypassed && needsSSH {
-		return fmt.Errorf("ssh_connect cannot be bypassed while SSH work is enabled")
+	if bypassedConnection != nil && dependent != nil {
+		return fmt.Errorf("ssh_connect in task %q cannot be bypassed while task %q needs SSH", bypassedConnection.Name, dependent.Name)
 	}
 	return nil
 }
