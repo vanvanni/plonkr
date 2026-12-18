@@ -34,6 +34,11 @@ func configEditAction(args []cty.Value) (action, error) {
 	if !args[1].Type().IsObjectType() || args[1].IsNull() {
 		return action{}, fmt.Errorf("config_edit requires an options object")
 	}
+	// Static checks evaluate snippet arguments as typed unknowns. Binding
+	// re-evaluates the call with the supplied values before decoding the step.
+	if !args[1].IsWhollyKnown() {
+		return action{step: Step{Op: OpConfigEdit}}, nil
+	}
 	edit := &ConfigEdit{Path: args[0].AsString()}
 	for name, value := range args[1].AsValueMap() {
 		switch name {
