@@ -32,6 +32,7 @@ const (
 	OpLog        Op = "log"
 	OpWait       Op = "wait"
 	OpSSHConnect Op = "ssh_connect"
+	OpConfigEdit Op = "config_edit"
 )
 
 // String returns a human-readable operation name.
@@ -56,6 +57,7 @@ type Step struct {
 	Duration       time.Duration
 	Interval       time.Duration
 	Connection     *SSHConnect // Only for OpSSHConnect.
+	ConfigEdit     *ConfigEdit // Only for OpConfigEdit.
 }
 
 // MissingFlags returns any required flags not enabled in enabled.

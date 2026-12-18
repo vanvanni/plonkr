@@ -55,9 +55,11 @@ func phaseContext(phase Phase) *hcl.EvalContext {
 	if phase == PhaseScript {
 		functions["run"] = actionFunction(1, true, runAction)
 		functions["script"] = actionFunction(1, false, scriptAction)
+		functions["config_edit"] = actionFunction(2, false, configEditAction)
 	} else {
 		functions["run"] = wrongPhase("run", PhaseScript, PhaseSetup)
 		functions["script"] = wrongPhase("script", PhaseScript, PhaseSetup)
+		functions["config_edit"] = wrongPhase("config_edit", PhaseScript, PhaseSetup)
 	}
 	return &hcl.EvalContext{Functions: functions}
 }
@@ -242,7 +244,7 @@ func (d *stepDecoder) decode(value cty.Value, flags []string) error {
 			}
 		}
 		return nil
-	case item.step.Op == OpLog, item.step.Op == OpWait:
+	case item.step.Op == OpLog, item.step.Op == OpWait, item.step.Op == OpConfigEdit:
 		return d.append(item.step, flags)
 	default:
 		if d.phase != PhaseSetup {

@@ -808,6 +808,77 @@ and `${NAME}` are preserved. `$PLONK_NAME` uses the existing variable transport
 and masking. Scripts participate in flags, bypasses, previews and failure handling
 like inline commands. `script()` is not allowed in `setup`.
 
+## Edit target configuration files
+
+`config_edit()` is available in unreleased builds from source. Use it in a
+task's `script` list or a snippet's `commands` list.
+
+```hcl
+tasks {
+  task "Configure the metrics agent" {
+    order = 10
+    script = [config_edit("/etc/metrics-agent/agent.ini", {
+      section = "collector"
+      set = {
+        interval_seconds = 30
+        spool_directory  = "/var/lib/metrics-agent/spool"
+        batch_size       = 250
+      }
+      replace = [
+        {
+          from = "# Local buffering"
+          to   = "# Local buffering\n# Keep the spool on persistent storage."
+        },
+      ]
+    })]
+  }
+}
+```
+
+Use the section name that appears in the target file. `set` handles simple INI
+assignments and bare keys. It updates a single active key, enables a single
+`#`- or `;`-commented default if there is no active key, or inserts a missing key.
+When it changes a managed assignment it replaces its entire value, including any
+inline comment. Keys and section names are case-sensitive and use their exact
+spelling. Omit `section` for settings before the first section header. A named
+section must exist exactly once. Strings, numbers and booleans are written as
+literal single-line values, with booleans rendered as `true` or `false`.
+
+`replace` matches whole lines anywhere in the file, including leading and
+trailing whitespace. Each entry must find one old line or one copy of the
+desired text. Use `\n` inside `to` to replace one line with several, and keep the
+old line inside `to` to use it as an insertion anchor. Omit a trailing newline
+from `to`; Plonkr preserves the matched line's ending. The desired text already
+present counts as a no-op. Use either `set` or `replace`, or both. Replacements
+run before settings. Missing or
+ambiguous matches, conflicting edits, and invalid input fail the step before
+the file is replaced.
+
+The target needs Linux, Python 3.8 or newer and root or noninteractive sudo.
+The path must refer to an existing, singly linked UTF-8 regular file, up to 4
+MiB. Symlinks in the path are refused. Each call accepts up to 256 settings and
+256 replacements and sends at most 1 MiB over SSH stdin. The editor preserves
+other lines and their line endings, ownership, permissions and extended
+attributes. It replaces the file atomically and skips the write when already
+up to date. Dry runs show the planned edit without reading the target file.
+
+The examples use a fictional metrics agent. For YAML or TOML, use `replace`
+with the exact line as it appears in the target file. The line must be unique
+across the whole file, and YAML indentation is part of the match. Add these
+calls to a `script` list for the format your target uses.
+
+```hcl
+config_edit("/etc/metrics-agent/agent.yaml", {
+  replace = [{ from = "  interval_seconds: 60", to = "  interval_seconds: 30" }]
+})
+```
+
+```hcl
+config_edit("/etc/metrics-agent/agent.toml", {
+  replace = [{ from = "interval_seconds = 60", to = "interval_seconds = 30" }]
+})
+```
+
 ## Variables file
 
 Keep local values in an uncommitted `.plonkr` next to your profiles. Every value

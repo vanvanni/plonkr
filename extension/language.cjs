@@ -66,6 +66,7 @@ const functions = {
   unit: ['"${1:name.service}"', 'Install a declared systemd unit. Setup only.'],
   run: ['"${1:snippet}"', 'Expand a snippet; pass its inputs explicitly as a second object. Script only.'],
   script: ['"${1:inspect.sh}"', 'Run a local script from scripts_dir on the target. Script only.'],
+  config_edit: ['"${1:/etc/example.conf}", { set = { ${2:key} = "${3:value}" } }', 'Unreleased: edit settings or replace exact lines in an existing target file. Script only.'],
   flag: ['"${1:name}", ${2:step}', 'Gate steps behind a profile-defined CLI flag.'],
   log: ['"${1:message}"', 'Print a controller-side message; an optional second argument selects its color.'],
   wait: ['"${1:5s}"', 'Pause on the controller for a bounded duration.'],

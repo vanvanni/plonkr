@@ -252,6 +252,7 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
 <tr><td><code>unit("NAME")</code></td><td>setup</td><td>Install a declared unit file.</td></tr>
 <tr><td><code>run("SNIPPET", ...)</code></td><td>script</td><td>Insert the commands of one or more <a href="#snippets">snippets</a>.</td></tr>
 <tr><td><code>script("FILE")</code></td><td>script</td><td>Send a local POSIX shell file from <code>scripts_dir</code> as one remote step. See <a href="profiles.html#scripts">local script files</a>.</td></tr>
+<tr><td><code>config_edit("PATH", { ... })</code></td><td>script</td><td>Unreleased. <a href="#config-edit">Set INI keys or replace exact lines</a> in an existing target file.</td></tr>
 <tr><td><code>run("SNIPPET", {input = value})</code></td><td>script</td><td>Call one snippet with explicit inputs; every declared input must be passed.</td></tr>
 <tr><td><code>shellquote(value)</code></td><td>value expressions</td><td>Quote a string as one complete POSIX shell argument. Do not add surrounding quotes.</td></tr>
 <tr><td><code>read_file(path)</code></td><td>plugin settings and non-static definition attributes</td><td>Added in 2026.12.0-beta.7: read controller UTF-8 text (up to 64 KiB) with credential-file safety checks. Relative paths stay inside the setup root; absolute paths are allowed. Preserves trailing newlines. File values are registered for redaction. Unused, bypassed and disabled work does not read files. See <a href="variables.html#controller-files">controller files</a>.</td></tr>
@@ -274,6 +275,29 @@ plonk run my-host ./examples/arguments.hcl --arg app_name=api --dry-run</code></
     ]
   }
 }</code></pre>
+<h2 id="config-edit">Edit target configuration files</h2>
+<p>Available in unreleased builds from source. Use <code>config_edit()</code> in a task's <code>script</code> list or a snippet's <code>commands</code> list.</p>
+<p>This example edits the INI file of a fictional metrics agent.</p>
+<pre><code class="language-hcl">config_edit("/etc/metrics-agent/agent.ini", {
+  section = "collector"
+  set = {
+    interval_seconds = 30
+    batch_size       = 250
+  }
+  replace = [
+    { from = "# Local buffering", to = "# Local buffering\n# Keep the spool on persistent storage." },
+  ]
+})</code></pre>
+<p><code>set</code> updates an active key, enables a commented default, or inserts a missing key. Use the exact section and key names from the file. Omit <code>section</code> for settings before the first section header. <code>replace</code> matches exact whole lines anywhere in the file, including whitespace. Use <code>\n</code> inside <code>to</code> to replace one line with several, and keep the matched line inside <code>to</code> to anchor an insertion. Either operation can be used on its own. If you use both, replacements run first.</p>
+<p>The operation requires Python 3.8 or newer and root or noninteractive sudo on the Linux target. Use an existing UTF-8 regular file. Missing or ambiguous matches fail before the file is replaced. A repeat run skips the write if the requested edits are already present. Plonkr previews the step without reading the target file. Restart services in an explicit later step.</p>
+<p>For YAML or TOML, use <code>replace</code> with a unique line anywhere in the file. The YAML example includes the two spaces before the setting.</p>
+<pre><code class="language-hcl">config_edit("/etc/metrics-agent/agent.yaml", {
+  replace = [{ from = "  interval_seconds: 60", to = "  interval_seconds: 30" }]
+})
+
+config_edit("/etc/metrics-agent/agent.toml", {
+  replace = [{ from = "interval_seconds = 60", to = "interval_seconds = 30" }]
+})</code></pre>
 <h2 id="snippets">Snippets</h2>
 <p>Snippets are reusable script steps. Put them in <code>.hcl</code> files (or <code>.pnk</code>) in <code>snippets_dir</code> (default <code>snippets/</code>); filenames do not matter, snippet names must be unique. A snippet's <code>commands</code> list accepts the same items as <code>script</code>, including nested <code>run()</code> calls. Cycles are rejected, and nesting is limited to 64 levels.</p>
 <pre><code class="language-hcl">snippet "inspect-machine" {
