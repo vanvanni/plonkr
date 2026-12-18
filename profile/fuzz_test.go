@@ -23,6 +23,7 @@ func seedProfiles(f *testing.F) {
 		"vars {\n name = vars.forward\n forward = \"machine\"\n}\n" + oneTask("Forward"),
 		"vars {\n name = vars.forward\n forward = vars.name\n}\n" + oneTask("Cycle"),
 		oneTask("A"),
+		taskSource("Edit", "order = 0\nscript = [config_edit(\"/etc/metrics-agent/agent.ini\", { section = \"collector\", set = { interval_seconds = 30 }, replace = [{ from = \"# old\", to = \"# new\" }] })]"),
 		taskSource("Connect", "order = 0\nssh_connect {\n host = \"web\"\n user = \"ubuntu\"\n timeout = \"1s\"\n}"),
 		"configuration { users = [{name = \"app\"}] }\n" +
 			taskSource("Connect", "order = 0\nssh_connect { host = \"web\" }"),
@@ -159,6 +160,10 @@ func checkStepInvariants(t *testing.T, plan *Plan, step Step) {
 	case OpShell:
 		if step.Phase != PhaseScript || strings.TrimSpace(step.Text) == "" || strings.ContainsRune(step.Text, 0) {
 			t.Fatalf("shell step %+v", step)
+		}
+	case OpConfigEdit:
+		if step.Phase != PhaseScript || step.ConfigEdit == nil || step.ConfigEdit.Path == "" {
+			t.Fatalf("invalid config edit step")
 		}
 	case OpLog:
 		switch step.Color {
