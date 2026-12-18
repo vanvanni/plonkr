@@ -812,6 +812,8 @@ like inline commands. `script()` is not allowed in `setup`.
 
 `config_edit()` is available in 2026.12.0-beta.17 and newer. Use it in a
 task's `script` list or a snippet's `commands` list.
+Use beta.18 or newer to pass an argument into the edit options, for example
+`set = { bind-address = args.bind_address }`.
 
 ```hcl
 tasks {
