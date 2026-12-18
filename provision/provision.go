@@ -65,6 +65,8 @@ func (e *Executor) execute(ctx context.Context, step profile.Step, stdout, stder
 		return e.connectSSH(ctx, step, stdout)
 	case profile.OpWait:
 		return executeWait(ctx, step, stdout, realWaitClock{}, nil)
+	case profile.OpConfigEdit:
+		return e.editConfig(ctx, step.ConfigEdit, stdout, stderr)
 	case profile.OpShell:
 		ssh := e.variableSSH(step.Text)
 		return ssh.Execute(ctx, step.Text, stdout, stderr)
