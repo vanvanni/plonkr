@@ -244,7 +244,12 @@ func (d *stepDecoder) decode(value cty.Value, flags []string) error {
 			}
 		}
 		return nil
-	case item.step.Op == OpLog, item.step.Op == OpWait, item.step.Op == OpConfigEdit:
+	case item.step.Op == OpConfigEdit:
+		if item.step.ConfigEdit == nil {
+			return fmt.Errorf("config_edit options must resolve before execution")
+		}
+		return d.append(item.step, flags)
+	case item.step.Op == OpLog, item.step.Op == OpWait:
 		return d.append(item.step, flags)
 	default:
 		if d.phase != PhaseSetup {
