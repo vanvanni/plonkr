@@ -810,7 +810,7 @@ like inline commands. `script()` is not allowed in `setup`.
 
 ## Edit target configuration files
 
-`config_edit()` is available in unreleased builds from source. Use it in a
+`config_edit()` is available in 2026.12.0-beta.17 and newer. Use it in a
 task's `script` list or a snippet's `commands` list.
 
 ```hcl
